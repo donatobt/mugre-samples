@@ -14,8 +14,8 @@ static const std::vector<Preset>& presets() {
         {"SP real, salidas 5-6",{{"mugre",0},{"canal",2},{"aireOn",0}}},
         {"SP real, cruda 7-8", {{"mugre",0},{"canal",3},{"aireOn",0}}},
         {"Loop de jazz",     {{"mugre",5},{"entrada",4},{"antes",1},{"canal",2},{"corte",5000},{"mov",0.5f},{"aire",0.2f}}},
-        {"Bajo filtrado",    {{"mugre",3},{"corte",450},{"reso",0.25f},{"mov",1.2f},{"caida",180},{"calor",0.55f},{"aireOn",0}}},
-        {"Bombo gordo",      {{"entrada",6},{"mugre",2},{"corte",1800},{"reso",0.2f},{"mov",2.5f},{"caida",90},{"calor",0.6f},{"aireOn",0}}},
+        {"Bajo filtrado",    {{"canal",0},{"mugre",3},{"corte",450},{"reso",0.25f},{"mov",1.2f},{"caida",180},{"calor",0.55f},{"aireOn",0}}},
+        {"Bombo gordo",      {{"canal",0},{"entrada",6},{"mugre",2},{"corte",1800},{"reso",0.2f},{"mov",2.5f},{"caida",90},{"calor",0.6f},{"aireOn",0}}},
         {"Caja sucia",       {{"entrada",7},{"mugre",7},{"canal",2},{"aire",0.35f},{"desde",9000}}},
         {"Bateria con brillo",{{"entrada",5},{"mugre",4},{"canal",1},{"aire",1.0f},{"desde",7000}}},
     };
@@ -126,7 +126,10 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
     Slider* fader(const char* id, const char* n, int x, int y) { auto* s = sl.add(new Slider(Slider::LinearVertical, Slider::TextBoxBelow)); s->setTextBoxStyle(Slider::TextBoxBelow, false, 74, 18); label(n, x, y, 74); s->setBounds(x, y + 26, 74, 206); return add(id, s); }
     void refresh() {
         auto en = [&](Array<Slider*>& a, const char* id) { for (auto* s : a) s->setEnabled(by[id]->getToggleState()); };
-        en(spK, "spOn"); en(fK, "filtroOn"); en(aK, "aireOn"); canal.setEnabled(by["filtroOn"]->getToggleState());
+        en(spK, "spOn"); const bool fOn = by["filtroOn"]->getToggleState(), live = fOn && (by["antes"]->getToggleState() || canal.getSelectedId() == 1);
+        for (auto* s : fK) s->setEnabled(live); // con salidas fijas los faders no actuan, salvo filtrando antes
+        if (hint != (fOn && !live)) { hint = !hint; repaint(276, 510, 412, 22); }
+        en(aK, "aireOn"); canal.setEnabled(by["filtroOn"]->getToggleState());
         kr = p.key.analyse(); lev = jmax(p.peak.exchange(0), lev * .8f); repaint(40, 110, 320, 90); repaint(714, 200, 214, 12);
     }
     void paint(Graphics& g) override {
@@ -147,12 +150,13 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
             g.setColour(cAmber.withAlpha(.15f)); g.fillRect(x, 120.f, 7.f, 54.f); g.setColour(cAmber.withAlpha(v > .5f ? 1.f : .55f)); g.fillRect(x, 174 - 54 * v, 7.f, 54 * v);
             if (!sharp) { g.setFont(FontOptions(9.f)); g.drawText(String(kNotes[i]), (int)x - 5, 178, 18, 12, Justification::centred); }
         }
+        if (hint) { g.setColour(cAmber); g.setFont(FontOptions(13.f)); g.drawText(u8("Para usarlos: salida 1-2 o \"Antes de la SP\""), 276, 510, 412, 20, Justification::centred); }
         g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawFittedText(u8("Devuelve agudos limpios.\nIdeal para que el hi-hat brille."), 714, 446, 208, 44, Justification::centred, 2);
         for (int i = 0; i < 20; ++i) { g.setColour(lev > Decibels::decibelsToGain(-57.f + 3 * i) ? (i > 17 ? Colour(0xffff5a4a) : cAmber) : cDark); g.fillRect(714 + i * 10.7f, 200.f, 8.f, 10.f); }
     }
     Proc& p; OwnedArray<Slider> sl; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; ToggleButton clr; ComboBox canal, pre; std::map<String, ToggleButton*> by;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa; OwnedArray<AudioProcessorValueTreeState::ButtonAttachment> ba; std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
-    Array<Slider*> spK, fK, aK; sp::KeyResult kr; float lev = 0;
+    Array<Slider*> spK, fK, aK; sp::KeyResult kr; float lev = 0; bool hint = false;
 };
 struct Ed : AudioProcessorEditor, Timer {
     Ed(Proc& pr) : AudioProcessorEditor(pr), panel(pr) { panel.setLookAndFeel(&look); addAndMakeVisible(panel); setResizable(true, true); getConstrainer()->setFixedAspectRatio(960.0 / 560); setResizeLimits(672, 392, 1920, 1120); setSize(960, 560); startTimerHz(20); }
