@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "KeyDetector.h"
+#include <BinaryData.h>
 using namespace juce;
 static const Colour cBody(0xff4a1620), cPanel(0xff5e202c), cDim(0xffb08a88), cDark(0xff240a10);
 #include "Look.h"
@@ -110,7 +111,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         for (int i = 0; i < (int)presets().size(); ++i) pre.addItem(presets()[(size_t)i].name, i + 1);
         pre.setSelectedId(p.current + 1, dontSendNotification); pre.onChange = [this] { p.loadPreset(pre.getSelectedId() - 1); }; pre.setBounds(40, 72, 230, 28); addAndMakeVisible(pre);
         clr.setButtonText("Reiniciar"); clr.setBounds(282, 74, 78, 24); clr.onClick = [this] { clr.setToggleState(false, dontSendNotification); p.key.clear(); }; addAndMakeVisible(clr);
-        spK.add(knob("mugre", "Mugre", 392, 34, 150)); knob("analogo", "Análogo", 566, 60, 112); knob("mezcla", "Mezcla", 722, 60, 84); knob("volumen", "Volumen", 838, 60, 84);
+        spK.add(knob("mugre", "Mugre", 392, 34, 150)); knob("analogo", "Análogo", 566, 60, 112); knob("mezcla", "Mezcla", 728, 90, 72); knob("volumen", "Volumen", 848, 90, 72);
         tog("spOn", "SP 12 bits", 40, 236, 100); tog("mono", "Mono", 146, 236, 104); knob("entrada", "Entrada", 90, 272, 110);
         canal.addItemList(dynamic_cast<AudioParameterChoice*>(p.st.getParameter("canal"))->choices, 1); canal.setBounds(60, 456, 170, 28); addAndMakeVisible(canal);
         ca = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.st, "canal", canal); label("Salida SP", 60, 432, 170);
@@ -133,10 +134,10 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         kr = p.key.analyse(); lev = jmax(p.peak.exchange(0), lev * .8f); repaint(40, 110, 320, 90); repaint(714, 200, 214, 12);
     }
     void paint(Graphics& g) override {
-        g.fillAll(cBody); g.setColour(cPanel);
+        g.fillAll(cBody); drawLogo(g); g.setColour(cPanel);
         for (auto r : {Rectangle<int>(24,220,242,316), Rectangle<int>(276,220,412,316), Rectangle<int>(698,220,240,316)}) g.fillRoundedRectangle(r.toFloat(), 6);
         g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 22, 130, 40, Justification::left); g.setColour(cAmber); g.drawText("SAMPLES", 172, 22, 160, 40, Justification::left);
-        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.4", 340, 36, 40, 20, Justification::left);
+        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.5", 340, 36, 40, 20, Justification::left);
         // pantalla: tonalidad del sample, afinacion y notas presentes
         g.setColour(cLcd); g.fillRoundedRectangle(40, 110, 320, 90, 5); g.setColour(cAmber);
         g.setFont(FontOptions(kr.ok ? 28.f : 18.f, Font::bold)); g.drawText(kr.ok ? keyName(kr.key[0]) : u8("Dale play al sample"), 52, 114, 176, 36, Justification::left);

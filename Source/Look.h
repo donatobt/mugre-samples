@@ -6,6 +6,11 @@ static const char* const kNotes[] = {"Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol"
 static String keyName(int k) { return String(kNotes[k % 12]) + (k < 12 ? " mayor" : " menor"); }
 static String sureness(float c) { return c > .55f ? "seguro" : c > .22f ? "probable" : "dudoso"; }
 
+static void drawLogo(Graphics& g) {
+    static const Image im = ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+    g.setImageResamplingQuality(Graphics::highResamplingQuality); g.drawImage(im, {840.f, 6.f, 88.f, 82.f}, RectanglePlacement::centred);
+}
+
 struct Look : LookAndFeel_V4 {
     Look() {
         setColour(Slider::textBoxTextColourId, cCream); setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack); setColour(Label::textColourId, cCream);

@@ -1,6 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "BassEngine.h"
 #include "KeyDetector.h"
+#include <BinaryData.h>
 using namespace juce;
 static const Colour cBody(0xff17404a), cPanel(0xff1f5461), cDim(0xff7fa0a4), cDark(0xff0b2329);
 #include "Look.h"
@@ -117,7 +118,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         tog(kMueve, "Que se mueva", 520, 448, 138);
         knob(kPegada, "Pegada", 392, 34, 150); knob(kCelular, "Celular", 566, 60, 112);
         mon.setButtonText("Escuchar en celu"); mon.setClickingTogglesState(true); mon.setBounds(554, 24, 136, 24); mon.setToggleState(p.eng.phoneMonitor.load(), dontSendNotification); mon.onClick = [this] { p.eng.phoneMonitor = mon.getToggleState(); }; addAndMakeVisible(mon);
-        tog(kSubOn, "Sub limpio", 714, 24, 100); sK.add(knob(kSubHz, "Hasta", 722, 60, 84)); knob(kVolumen, "Volumen", 838, 60, 84);
+        tog(kSubOn, "Sub limpio", 714, 24, 100); sK.add(knob(kSubHz, "Hasta", 728, 90, 72)); knob(kVolumen, "Volumen", 848, 90, 72);
         tog(kKickOn, "Espacio kick", 714, 236, 110); kK.add(knob(kEspacio, "Cantidad", 716, 272, 96)); kK.add(knob(kVel, "Vuelta", 832, 272, 96));
         for (int i = 0; i < (int)presets().size(); ++i) pre.addItem(presets()[(size_t)i].name, i + 1);
         pre.setSelectedId(p.current + 1, dontSendNotification); pre.onChange = [this] { p.loadPreset(pre.getSelectedId() - 1); }; pre.setBounds(40, 72, 230, 28); addAndMakeVisible(pre);
@@ -136,10 +137,10 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         repaint(40, 110, 320, 90); repaint(714, 400, 214, 90); repaint(714, 200, 214, 12); 
     }
     void paint(Graphics& g) override {
-        g.fillAll(cBody); g.setColour(cPanel);
+        g.fillAll(cBody); drawLogo(g); g.setColour(cPanel);
         for (auto r : {Rectangle<int>(24,220,242,316), Rectangle<int>(276,220,412,316), Rectangle<int>(698,220,240,316)}) g.fillRoundedRectangle(r.toFloat(), 6);
         g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 22, 130, 40, Justification::left); g.setColour(cAmber); g.drawText("BAJO", 172, 22, 120, 40, Justification::left);
-        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("prueba 0.2", 280, 36, 90, 20, Justification::left);
+        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("prueba 0.3", 280, 36, 90, 20, Justification::left);
         // pantalla: nota, afinacion y tonalidad probable
         g.setColour(cLcd); g.fillRoundedRectangle(40, 110, 320, 90, 5); const bool on = hold > 0; g.setColour(on ? cAmber : cAmber.withAlpha(.35f));
         g.setFont(FontOptions(44.f, Font::bold)); g.drawText(shown.ok ? String(kNotes[shown.midi % 12]) + String(shown.midi / 12 - 1) : String("--"), 52, 114, 116, 50, Justification::left);
