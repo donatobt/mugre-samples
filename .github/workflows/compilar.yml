@@ -1,0 +1,25 @@
+name: Compilar plugin
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  compilar:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, nombre: Mugre-Samples-Windows, args: "-A x64" }
+          - { os: macos-latest, nombre: Mugre-Samples-Mac, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release "${{ matrix.args }}"
+        if: runner.os == 'macOS'
+      - run: cmake -B build ${{ matrix.args }}
+        if: runner.os == 'Windows'
+      - run: cmake --build build --config Release --target MugreSamples_VST3 --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.nombre }}
+          path: build/MugreSamples_artefacts/Release/VST3
+          if-no-files-found: error
