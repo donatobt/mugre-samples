@@ -48,7 +48,7 @@ public:
         f("mov", "Movimiento", 0, 5, 0.01f, 1, " oct"); f("caida", "Caída", 20, 2000, 1, 250, " ms", 250);
         pct("calor", "Calor", 1, 0.3f); b("aireOn", "Aire", true); pct("aire", "Brillo", 1.5f, 0.6f);
         f("desde", "Desde", 2500, 14000, 10, 7000, " Hz", 7000); pct("mezcla", "Mezcla", 1, 1);
-        f("volumen", "Volumen", -24, 12, 0.1f, 0, " dB"); b("mono", "Mono", false); pct("analogo", "Análogo", 1, 0.6f);
+        f("volumen", "Volumen", -24, 12, 0.1f, 0, " dB"); b("mono", "Mono", false); pct("analogo", "Análogo", 1.5f, 1.0f);
         return l;
     }
     sp::Params read() const {
@@ -160,7 +160,7 @@ struct Panel : Component { // tamano fijo; la ventana lo escala
     void paint(Graphics& g) override {
         g.fillAll(kBody); g.setColour(kRed); g.fillRect(0, 0, 900, 8);
         g.setColour(kInk); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 30, 22, 200, 40, Justification::left);
-        g.setFont(FontOptions(14.f)); g.drawText(u8("samples · versión de prueba 0.2"), 172, 34, 300, 22, Justification::left);
+        g.setFont(FontOptions(14.f)); g.drawText(u8("samples · versión de prueba 0.3"), 172, 34, 300, 22, Justification::left);
         g.setColour(kInk.withAlpha(.25f)); for (int x : {132, 355, 635, 762}) g.fillRect(x, 96, 1, 312);
         for (int i = 0; i < 8; ++i) { bool on = lev > Decibels::decibelsToGain(-42.f + 6 * i); g.setColour(on ? (i == 7 ? Colour(0xffff5a4a) : kRed) : kOff.withAlpha(.5f)); g.fillRect(808 + i * 8, 32, 6, 22); }
     }

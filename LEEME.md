@@ -1,4 +1,4 @@
-# Mugre Samples 0.2 (versión de prueba)
+# Mugre Samples 0.3 (versión de prueba)
 
 Efecto VST3 para el mixer: SP a 26,04 kHz y 12 bits, filtro tipo SSM2044, Aire y Análogo.
 

@@ -17,7 +17,7 @@ struct Params {
     int channel = 0;        // 0: salidas 1-2, 1: 3-4, 2: 5-6, 3: 7-8
     float cutoff = 1150, reso = 0, move = 3.62f, decayMs = 85, drive = 0.3f;
     float air = 0.6f, airFrom = 7000;
-    float analog = 0.6f;    // ruido, saturacion, deriva y redondeo de circuito real
+    float analog = 1.0f;    // ruido, saturacion, deriva y redondeo de circuito real
 };
 
 struct Biquad {
@@ -303,7 +303,7 @@ private:
             } else if (p.channel < 3) y = s.out[p.channel - 1].run(y);
         }
         const double ro = s.round.run(y);
-        return y + gAn * (ro - y);
+        return y + std::min(gAn, 1.0) * (ro - y);
     }
     void setMugre(int m) {
         mugreNow = m; ratio = exp2(m / 12.0);
