@@ -18,11 +18,22 @@ juce_add_plugin(MugreSamples
 target_sources(MugreSamples PRIVATE Source/Plugin.cpp)
 target_compile_definitions(MugreSamples PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(MugreSamples PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+juce_add_plugin(MugreBajo
+  COMPANY_NAME "BoomBapLab" PLUGIN_MANUFACTURER_CODE Bbap PLUGIN_CODE Mgr2
+  FORMATS VST3 PRODUCT_NAME "Mugre Bajo" VST3_CATEGORIES Fx Distortion VERSION 0.1.0
+  IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE)
+target_sources(MugreBajo PRIVATE Source/Bajo.cpp)
+target_compile_definitions(MugreBajo PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(MugreBajo PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 if(BUILD_CHECK)
   juce_add_console_app(Shot)
   target_sources(Shot PRIVATE test/shot.cpp)
   target_compile_definitions(Shot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(Shot PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+  juce_add_console_app(ShotBajo)
+  target_sources(ShotBajo PRIVATE test/shot_bajo.cpp)
+  target_compile_definitions(ShotBajo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(ShotBajo PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
   juce_add_console_app(Check)
   target_sources(Check PRIVATE test/check.cpp)
   target_compile_definitions(Check PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1)
