@@ -1,7 +1,8 @@
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "SPEngine.h"
+#include "KeyDetector.h"
 using namespace juce;
-static String u8(const char* s) { return String::fromUTF8(s); }
+static const Colour cBody(0xff4a1620), cPanel(0xff5e202c), cDim(0xffb08a88), cDark(0xff240a10);
+#include "Look.h"
 
 struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
 static const std::vector<Preset>& presets() {
@@ -32,7 +33,7 @@ public:
         AudioProcessorValueTreeState::ParameterLayout l;
         auto f = [&](const char* id, const char* n, float a, float b, float step, float def, const char* unit, float mid = 0) {
             NormalisableRange<float> r(a, b, step); if (mid > 0) r.setSkewForCentre(mid);
-            l.add(std::make_unique<AudioParameterFloat>(ParameterID(id, 1), u8(n), r, def, AudioParameterFloatAttributes().withLabel(u8(unit))));
+            l.add(std::make_unique<AudioParameterFloat>(ParameterID(id, 1), u8(n), r, def, AudioParameterFloatAttributes().withStringFromValueFunction([dp = step < 1 ? 1 : 0, un = u8(unit)](float v, int) { return (dp ? String(v, dp) : String(roundToInt(v))) + un; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue(); })));
         };
         auto pct = [&](const char* id, const char* n, float max, float def) {
             l.add(std::make_unique<AudioParameterFloat>(ParameterID(id, 1), u8(n), NormalisableRange<float>(0, max, 0.01f), def,
@@ -67,7 +68,7 @@ public:
         }
         current = i;
     }
-    void prepareToPlay(double fs, int) override { eng.set(read()); eng.prepare(fs, 2); setLatencySamples(eng.latency()); }
+    void prepareToPlay(double fs, int) override { eng.set(read()); eng.prepare(fs, 2); key.prepare(fs); setLatencySamples(eng.latency()); }
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& l) const override {
         auto o = l.getMainOutputChannelSet();
@@ -75,6 +76,8 @@ public:
     }
     void processBlock(AudioBuffer<float>& b, MidiBuffer&) override {
         ScopedNoDenormals nd; eng.set(read());
+        const int nc = jmin(2, getTotalNumInputChannels()); // escucha la entrada, antes de ensuciarla
+        for (int i = 0; i < b.getNumSamples(); ++i) key.push(nc > 1 ? .5f * (b.getSample(0, i) + b.getSample(1, i)) : nc > 0 ? b.getSample(0, i) : 0.f);
         eng.process(b.getArrayOfWritePointers(), jmin(2, getTotalNumInputChannels()), b.getNumSamples());
         float m = b.getMagnitude(0, b.getNumSamples()); if (m > peak.load()) peak = m;
     }
@@ -94,6 +97,7 @@ public:
         if (auto x = getXmlFromBinary(d, n)) if (x->hasTagName(st.state.getType())) st.replaceState(ValueTree::fromXml(*x));
     }
     AudioProcessorValueTreeState st;
+    sp::KeyDetector key;
     std::atomic<float> peak { 0 };
     int current = 0;
 private:
@@ -101,81 +105,59 @@ private:
     sp::Engine eng;
 };
 
-static const Colour kBody(0xffc9c2b4), kInk(0xff2a2522), kRed(0xff7a1f2b), kOff(0xff8f887c), kLcd(0xff29321f), kLcdOn(0xffb9d46a);
-
-struct Look : LookAndFeel_V4 {
-    Look() {
-        setColour(Slider::textBoxTextColourId, kInk); setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-        setColour(Label::textColourId, kInk); setColour(ComboBox::backgroundColourId, kLcd); setColour(ComboBox::textColourId, kLcdOn);
-        setColour(ComboBox::outlineColourId, kInk); setColour(ComboBox::arrowColourId, kLcdOn);
-        setColour(PopupMenu::backgroundColourId, kLcd); setColour(PopupMenu::textColourId, kLcdOn);
-        setColour(PopupMenu::highlightedBackgroundColourId, kRed); setColour(PopupMenu::highlightedTextColourId, Colours::white);
-    }
-    void drawRotarySlider(Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& s) override {
-        auto r = Rectangle<int>(x, y, w, h).toFloat().reduced(4); float d = jmin(r.getWidth(), r.getHeight());
-        r = r.withSizeKeepingCentre(d, d); auto c = r.getCentre(); float ang = a0 + pos * (a1 - a0), R = d / 2, th = jmax(3.f, d * .05f);
-        Path t, v; t.addCentredArc(c.x, c.y, R - th / 2, R - th / 2, 0, a0, a1, true); v.addCentredArc(c.x, c.y, R - th / 2, R - th / 2, 0, a0, ang, true);
-        g.setColour(kOff.withAlpha(.6f)); g.strokePath(t, PathStrokeType(th)); g.setColour(s.isEnabled() ? kRed : kOff); g.strokePath(v, PathStrokeType(th));
-        auto k = r.reduced(th * 2); g.setColour(kInk.withAlpha(.25f)); g.fillEllipse(k.translated(0, 2));
-        g.setColour(s.isEnabled() ? kInk : kOff); g.fillEllipse(k);
-        Path n; n.addRoundedRectangle(-th * .4f, -k.getHeight() / 2 + 3, th * .8f, k.getHeight() * .3f, 1);
-        g.setColour(kBody); g.fillPath(n, AffineTransform::rotation(ang).translated(c));
-    }
-    void drawToggleButton(Graphics& g, ToggleButton& b, bool, bool) override {
-        auto r = b.getLocalBounds().toFloat().reduced(1); bool on = b.getToggleState();
-        g.setColour(on ? kRed : kOff); g.fillRoundedRectangle(r, 4); g.setColour(on ? Colour(0xffff5a4a) : kInk.withAlpha(.5f)); g.fillEllipse(r.removeFromLeft(22).withSizeKeepingCentre(8, 8));
-        g.setColour(Colours::white); g.setFont(FontOptions(14.f, Font::bold)); g.drawText(b.getButtonText(), r, Justification::centredLeft);
-    }
-};
-
-struct Panel : Component { // tamano fijo; la ventana lo escala
+struct Panel : Component { // 960 x 560, la ventana lo escala
     Panel(Proc& pr) : p(pr) {
-        auto knob = [&](const char* id, const char* n, int x, int y, int sz) {
-            auto* s = knobs.add(new Slider(Slider::RotaryHorizontalVerticalDrag, Slider::TextBoxBelow)); s->setTextBoxStyle(Slider::TextBoxBelow, false, 84, 18);
-            s->setBounds(x, y + 18, sz, sz + 18); addAndMakeVisible(s); sa.add(new AudioProcessorValueTreeState::SliderAttachment(p.st, id, *s));
-            s->setDoubleClickReturnValue(true, p.st.getParameter(id)->convertFrom0to1(p.st.getParameter(id)->getDefaultValue()));
-            auto* l = labels.add(new Label({}, u8(n))); l->setJustificationType(Justification::centred); l->setFont(FontOptions(14.f, Font::bold)); l->setBounds(x - 10, y, sz + 20, 18); addAndMakeVisible(l);
-            return s;
-        };
-        auto tog = [&](const char* id, const char* n, int x, int y, int w) {
-            auto* b = togs.add(new ToggleButton(u8(n))); b->setBounds(x, y, w, 24); addAndMakeVisible(b); ba.add(new AudioProcessorValueTreeState::ButtonAttachment(p.st, id, *b)); return b; };
-        knob("entrada", "Entrada", 30, 140, 84); knob("volumen", "Volumen", 786, 140, 84); knob("mezcla", "Mezcla", 786, 280, 84);
-        knob("analogo", "Análogo", 30, 280, 84); tog("mono", "Mono", 30, 96, 84);
-        spB = tog("spOn", "SP 12 bits", 150, 96, 110); spK.add(knob("mugre", "Mugre", 160, 136, 170));
-        canal.addItemList(dynamic_cast<AudioParameterChoice*>(p.st.getParameter("canal"))->choices, 1); canal.setBounds(165, 372, 160, 26); addAndMakeVisible(canal);
-        ca = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.st, "canal", canal);
-        fB = tog("filtroOn", "Filtro", 380, 96, 90); tog("antes", "Antes de la SP", 478, 96, 130);
-        fK.add(knob("corte", "Corte", 375, 136, 110)); fK.add(knob("reso", "Resonancia", 505, 136, 110));
-        fK.add(knob("mov", "Movimiento", 370, 290, 74)); fK.add(knob("caida", "Caída", 458, 290, 74)); fK.add(knob("calor", "Calor", 546, 290, 74));
-        aB = tog("aireOn", "Aire", 655, 96, 90); aK.add(knob("aire", "Brillo", 655, 136, 90)); aK.add(knob("desde", "Desde", 655, 280, 90));
         for (int i = 0; i < (int)presets().size(); ++i) pre.addItem(presets()[(size_t)i].name, i + 1);
-        pre.setSelectedId(p.current + 1, dontSendNotification); pre.onChange = [this] { p.loadPreset(pre.getSelectedId() - 1); };
-        pre.setBounds(560, 28, 230, 30); addAndMakeVisible(pre); setSize(900, 440);
+        pre.setSelectedId(p.current + 1, dontSendNotification); pre.onChange = [this] { p.loadPreset(pre.getSelectedId() - 1); }; pre.setBounds(40, 72, 230, 28); addAndMakeVisible(pre);
+        clr.setButtonText("Reiniciar"); clr.setBounds(282, 74, 78, 24); clr.onClick = [this] { clr.setToggleState(false, dontSendNotification); p.key.clear(); }; addAndMakeVisible(clr);
+        spK.add(knob("mugre", "Mugre", 392, 34, 150)); knob("analogo", "Análogo", 566, 60, 112); knob("mezcla", "Mezcla", 722, 60, 84); knob("volumen", "Volumen", 838, 60, 84);
+        tog("spOn", "SP 12 bits", 40, 236, 100); tog("mono", "Mono", 146, 236, 104); knob("entrada", "Entrada", 90, 272, 110);
+        canal.addItemList(dynamic_cast<AudioParameterChoice*>(p.st.getParameter("canal"))->choices, 1); canal.setBounds(60, 456, 170, 28); addAndMakeVisible(canal);
+        ca = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.st, "canal", canal); label("Salida SP", 60, 432, 170);
+        tog("filtroOn", "Filtro", 292, 236, 80); tog("antes", "Antes de la SP", 380, 236, 128);
+        const std::pair<const char*, const char*> fs[] = {{"corte","Corte"},{"reso","Reso"},{"mov","Mov"},{"caida","Caída"},{"calor","Calor"}};
+        for (int i = 0; i < 5; ++i) fK.add(fader(fs[i].first, fs[i].second, 292 + i * 76, 272));
+        tog("aireOn", "Aire", 714, 236, 80); aK.add(knob("aire", "Brillo", 712, 290, 100)); aK.add(knob("desde", "Desde", 828, 290, 100)); setSize(960, 560);
     }
+    ToggleButton* tog(const char* id, const char* n, int x, int y, int w) { auto* b = togs.add(new ToggleButton(u8(n))); b->setBounds(x, y, w, 24); addAndMakeVisible(b); ba.add(new AudioProcessorValueTreeState::ButtonAttachment(p.st, id, *b)); by[id] = b; return b; }
+    void label(const char* n, int x, int y, int w) { auto* l = labels.add(new Label({}, u8(n))); l->setJustificationType(Justification::centred); l->setFont(FontOptions(14.f, Font::bold)); l->setBounds(x, y, w, 18); addAndMakeVisible(l); }
+    Slider* add(const char* id, Slider* s) { addAndMakeVisible(s); sa.add(new AudioProcessorValueTreeState::SliderAttachment(p.st, id, *s)); auto* q = p.st.getParameter(id); s->setDoubleClickReturnValue(true, q->convertFrom0to1(q->getDefaultValue())); return s; }
+    Slider* knob(const char* id, const char* n, int x, int y, int sz) { auto* s = sl.add(new Slider(Slider::RotaryHorizontalVerticalDrag, Slider::TextBoxBelow)); s->setTextBoxStyle(Slider::TextBoxBelow, false, 84, 18); label(n, x - 12, y, sz + 24); s->setBounds(x, y + 16, sz, sz + 18); return add(id, s); }
+    Slider* fader(const char* id, const char* n, int x, int y) { auto* s = sl.add(new Slider(Slider::LinearVertical, Slider::TextBoxBelow)); s->setTextBoxStyle(Slider::TextBoxBelow, false, 74, 18); label(n, x, y, 74); s->setBounds(x, y + 26, 74, 206); return add(id, s); }
     void refresh() {
-        for (auto* s : spK) s->setEnabled(spB->getToggleState()); canal.setEnabled(fB->getToggleState());
-        for (auto* s : fK) s->setEnabled(fB->getToggleState()); for (auto* s : aK) s->setEnabled(aB->getToggleState());
-        lev = jmax(p.peak.exchange(0), lev * .82f); repaint(805, 28, 70, 30);
+        auto en = [&](Array<Slider*>& a, const char* id) { for (auto* s : a) s->setEnabled(by[id]->getToggleState()); };
+        en(spK, "spOn"); en(fK, "filtroOn"); en(aK, "aireOn"); canal.setEnabled(by["filtroOn"]->getToggleState());
+        kr = p.key.analyse(); lev = jmax(p.peak.exchange(0), lev * .8f); repaint(40, 110, 320, 90); repaint(714, 200, 214, 12);
     }
     void paint(Graphics& g) override {
-        g.fillAll(kBody); g.setColour(kRed); g.fillRect(0, 0, 900, 8);
-        g.setColour(kInk); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 30, 22, 200, 40, Justification::left);
-        g.setFont(FontOptions(14.f)); g.drawText(u8("samples · versión de prueba 0.3"), 172, 34, 300, 22, Justification::left);
-        g.setColour(kInk.withAlpha(.25f)); for (int x : {132, 355, 635, 762}) g.fillRect(x, 96, 1, 312);
-        for (int i = 0; i < 8; ++i) { bool on = lev > Decibels::decibelsToGain(-42.f + 6 * i); g.setColour(on ? (i == 7 ? Colour(0xffff5a4a) : kRed) : kOff.withAlpha(.5f)); g.fillRect(808 + i * 8, 32, 6, 22); }
+        g.fillAll(cBody); g.setColour(cPanel);
+        for (auto r : {Rectangle<int>(24,220,242,316), Rectangle<int>(276,220,412,316), Rectangle<int>(698,220,240,316)}) g.fillRoundedRectangle(r.toFloat(), 6);
+        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 22, 130, 40, Justification::left); g.setColour(cAmber); g.drawText("SAMPLES", 172, 22, 160, 40, Justification::left);
+        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.4", 340, 36, 40, 20, Justification::left);
+        // pantalla: tonalidad del sample, afinacion y notas presentes
+        g.setColour(cLcd); g.fillRoundedRectangle(40, 110, 320, 90, 5); g.setColour(cAmber);
+        g.setFont(FontOptions(kr.ok ? 28.f : 18.f, Font::bold)); g.drawText(kr.ok ? keyName(kr.key[0]) : u8("Dale play al sample"), 52, 114, 176, 36, Justification::left);
+        g.setFont(FontOptions(13.f));
+        if (kr.ok) {
+            g.drawText(sureness(kr.confidence) + u8("  ·  o quizás ") + keyName(kr.key[1]), 52, 150, 176, 18, Justification::left);
+            const int c = -roundToInt(kr.cents); g.drawText(std::abs(c) < 4 ? String("afinado") : "para afinar: " + String(c > 0 ? "+" : "") + String(c) + " cents", 52, 172, 176, 18, Justification::left);
+        } else g.drawText(u8("y te digo en qué nota está"), 52, 150, 176, 18, Justification::left);
+        for (int i = 0; i < 12; ++i) {
+            const bool sharp = String(kNotes[i]).containsChar('#'); const float x = 232.f + i * 10.f, v = kr.ok ? kr.chroma[i] : 0.f;
+            g.setColour(cAmber.withAlpha(.15f)); g.fillRect(x, 120.f, 7.f, 54.f); g.setColour(cAmber.withAlpha(v > .5f ? 1.f : .55f)); g.fillRect(x, 174 - 54 * v, 7.f, 54 * v);
+            if (!sharp) { g.setFont(FontOptions(9.f)); g.drawText(String(kNotes[i]), (int)x - 5, 178, 18, 12, Justification::centred); }
+        }
+        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawFittedText(u8("Devuelve agudos limpios.\nIdeal para que el hi-hat brille."), 714, 446, 208, 44, Justification::centred, 2);
+        for (int i = 0; i < 20; ++i) { g.setColour(lev > Decibels::decibelsToGain(-57.f + 3 * i) ? (i > 17 ? Colour(0xffff5a4a) : cAmber) : cDark); g.fillRect(714 + i * 10.7f, 200.f, 8.f, 10.f); }
     }
-    Proc& p; OwnedArray<Slider> knobs; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; ComboBox canal, pre;
-    OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa; OwnedArray<AudioProcessorValueTreeState::ButtonAttachment> ba;
-    std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
-    Array<Slider*> spK, fK, aK; ToggleButton *spB, *fB, *aB; float lev = 0;
+    Proc& p; OwnedArray<Slider> sl; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; ToggleButton clr; ComboBox canal, pre; std::map<String, ToggleButton*> by;
+    OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa; OwnedArray<AudioProcessorValueTreeState::ButtonAttachment> ba; std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
+    Array<Slider*> spK, fK, aK; sp::KeyResult kr; float lev = 0;
 };
 struct Ed : AudioProcessorEditor, Timer {
-    Ed(Proc& p) : AudioProcessorEditor(p), panel(p) {
-        panel.setLookAndFeel(&look); addAndMakeVisible(panel); setResizable(true, true); getConstrainer()->setFixedAspectRatio(900.0 / 440);
-        setResizeLimits(630, 308, 1800, 880); setSize(900, 440); startTimerHz(24);
-    }
+    Ed(Proc& pr) : AudioProcessorEditor(pr), panel(pr) { panel.setLookAndFeel(&look); addAndMakeVisible(panel); setResizable(true, true); getConstrainer()->setFixedAspectRatio(960.0 / 560); setResizeLimits(672, 392, 1920, 1120); setSize(960, 560); startTimerHz(20); }
     ~Ed() override { panel.setLookAndFeel(nullptr); }
-    void resized() override { panel.setTransform(AffineTransform::scale((float)getWidth() / 900.f)); }
+    void resized() override { panel.setTransform(AffineTransform::scale((float)getWidth() / 960.f)); }
     void timerCallback() override { panel.refresh(); }
     Look look; Panel panel;
 };

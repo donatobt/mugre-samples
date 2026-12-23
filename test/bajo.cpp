@@ -19,7 +19,6 @@ int main(int c, char** v) {
     for (size_t i = 0; i < n; i += 480) { int z = (int)std::min<size_t>(480, n - i); for (int j = 0; j < z; ++j) nd.push(.5f * (L[i+j] + R[i+j]));
         if (g("nota", 0) > 0 && (i / 480) % 5 == 0) { auto r = nd.analyse(); if (r.ok && (i / 480) % 25 == 0) printf("%.2fs %s%d %+.0f\n", i / fs, N[r.midi % 12], r.midi / 12 - 1, r.cents); }
         float* io[2] = {&L[i], &R[i]}; e.process(io, 2, k.size() ? &k[i] : nullptr, z); }
-    int ks[2]; if (g("nota", 0) > 0 && nd.keys(ks)) printf("tonalidad: %s %s / %s %s\n", N[ks[0] % 12], ks[0] < 12 ? "mayor" : "menor", N[ks[1] % 12], ks[1] < 12 ? "mayor" : "menor");
     for (size_t i = 0; i < n; ++i) { d[2*i] = L[i]; d[2*i+1] = R[i]; }
     FILE* f = fopen(v[3], "wb"); fwrite(d.data() + 2 * lat, 4, d.size() - 2 * lat, f); fclose(f);
 }

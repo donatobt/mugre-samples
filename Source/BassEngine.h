@@ -179,30 +179,13 @@ public:
             const double a = d[t - 1], b = d[t], c = d[t + 1], den = a - 2 * b + c;
             r.hz = rate / (t + (fabs(den) > 1e-12 ? 0.5 * (a - c) / den : 0));
             const double m = 69 + 12 * log2(r.hz / 440); r.midi = (int)lround(m); r.cents = 100 * (m - r.midi); r.ok = true;
-            for (auto& h : hist) h *= 0.997;
-            hist[((r.midi % 12) + 12) % 12] += 1; heard += 1;
             break;
         }
         return r;
     }
-    // Dos tonalidades mas probables segun las notas escuchadas (perfiles de Krumhansl)
-    bool keys(int out[2]) const {
-        int distinct = 0; double tot = 0; for (double h : hist) tot += h; for (double h : hist) distinct += h > 0.04 * tot;
-        if (heard < 40 || distinct < 3) return false;
-        static const double M[12] = {6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88}, m[12] = {6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17};
-        double best = -9, second = -9;
-        for (int key = 0; key < 24; ++key) {
-            const double* pr = key < 12 ? M : m; double mh = tot / 12, mp = 0, a = 0, b = 0, c = 0; for (int i = 0; i < 12; ++i) mp += pr[i] / 12;
-            for (int i = 0; i < 12; ++i) { const double u = hist[(i + key) % 12] - mh, v = pr[i] - mp; a += u * v; b += u * u; c += v * v; }
-            const double s = a / sqrt(b * c + 1e-12);
-            if (s > best) { second = best; out[1] = out[0]; best = s; out[0] = key; } else if (s > second) { second = s; out[1] = key; }
-        }
-        return true;
-    }
-    void clear() { for (auto& h : hist) h = 0; heard = 0; }
 private:
     static constexpr int N = 4096;
     std::atomic<float> buf[N] {}; std::atomic<int> w {0};
-    int dec = 8, cnt = 0; double rate = 5500, lp1 = 0, lp2 = 0, k = 0.1, hist[12] = {}; double heard = 0;
+    int dec = 8, cnt = 0; double rate = 5500, lp1 = 0, lp2 = 0, k = 0.1;
 };
 } // namespace sp
