@@ -12,7 +12,7 @@ struct Bank { std::array<std::vector<float>, kInstr> d; std::atomic<bool> ready{
 
 struct Sound {
     int chordInstr = 0, melodyInstr = 1; bool chords = true, melody = true, bass = true;
-    int slow = 5; float vinyl = 0.2f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 0, melodyVol = 0.7f, volumeDb = 0; bool sp = true;
+    int slow = 5; float vinyl = 0.2f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 0, melodyVol = 0.85f, chordVol = 0.4f, volumeDb = 0; bool sp = true;
 };
 
 class Engine {
@@ -34,7 +34,7 @@ public:
         const int k = std::clamp((int)lround((src - kBankLow) / (double)kBankStep), 0, kBankNotes - 1);
         *v = Voice(); v->on = true; v->pitch = pitch; v->key = len < 0; v->wait = offset; v->src = &bank.d[(size_t)ins]; v->base = (size_t)k * (size_t)(kSlot * kBankRate);
         v->inc = kBankRate / fs * exp2((pitch - (kBankLow + k * kBankStep)) / 12.0) * exp2((rng.u() - 0.5) * 0.10 / 12);
-        v->gain = pow(vel / 100.0, 1.4) * (layer == 1 ? p.melodyVol * 1.05 : layer == 2 ? 0.95 : 0.5);
+        v->gain = pow(vel / 100.0, 1.4) * (layer == 1 ? p.melodyVol * 1.05 : layer == 2 ? 0.95 : p.chordVol);
         const double pan = layer == 1 ? 0.18 : layer == 0 ? -0.12 : 0; v->l = 1 - pan; v->r = 1 + pan;
         v->left = len < 0 ? 1e12 : len * fs; v->rel = 1 / (0.12 * fs); v->cut = 1 - exp(-2 * sp::kPi * (3500 + 130.0 * vel) / fs);
     }

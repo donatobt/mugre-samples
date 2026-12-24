@@ -6,8 +6,8 @@ using namespace juce;
 static const Colour cBody(0xff2c2340), cPanel(0xff3a2f54), cDim(0xff9d92b8), cDark(0xff150f22);
 #include "Look.h"
 
-static const char* const kIds[] = {"nota","clima","compases","disonancia","movimiento","acordesOn","melodiaOn","bajoOn","instA","instM","frenado","cuerpo","vinilo","espacio","spOn","mugre","oscuro","nivelMel","volumen","seguir"};
-enum { kNota, kClima, kCompases, kDiso, kMov, kAcOn, kMeOn, kBaOn, kInstA, kInstM, kFrenado, kCuerpo, kVinilo, kEspacio, kSp, kMugre, kOscuro, kNivelMel, kVolumen, kSeguir, kNum };
+static const char* const kIds[] = {"nota","clima","compases","disonancia","movimiento","acordesOn","melodiaOn","bajoOn","instA","instM","frenado","cuerpo","vinilo","espacio","spOn","mugre","oscuro","nivelMel","volumen","seguir","acordesCada","nivelAc"};
+enum { kNota, kClima, kCompases, kDiso, kMov, kAcOn, kMeOn, kBaOn, kInstA, kInstM, kFrenado, kCuerpo, kVinilo, kEspacio, kSp, kMugre, kOscuro, kNivelMel, kVolumen, kSeguir, kCada, kNivelAc, kNum };
 static StringArray instruments() { StringArray a; for (auto* s : {"Piano","Celesta","Vibráfono","Rhodes","Cuerdas","Cuerdas trémolo","Órgano","Coro","Guitarra","Flauta"}) a.add(u8(s)); return a; }
 static StringArray moods() { return {"Suspenso", "Siniestro", u8("Melancólico"), "Pesadilla"}; }
 
@@ -16,9 +16,9 @@ static const std::vector<SoundPreset>& presets() {
     static const std::vector<SoundPreset> p {
         {"Piano de sótano",    {}},
         {"Piano hundido",      {{kInstM,0},{kFrenado,10},{kOscuro,2600},{kCuerpo,.7f}}},
-        {"Celesta de terror",  {{kInstA,1},{kInstM,2},{kFrenado,7},{kEspacio,.4f}}},
-        {"Cuerdas paranoicas", {{kInstA,5},{kInstM,4},{kFrenado,5},{kOscuro,4200},{kCuerpo,.6f}}},
-        {"Órgano de velorio",  {{kInstA,6},{kInstM,9},{kFrenado,7},{kOscuro,3200},{kEspacio,.4f}}},
+        {"Celesta de terror",  {{kInstA,0},{kInstM,1},{kFrenado,7},{kEspacio,.4f}}},
+        {"Cuerdas paranoicas", {{kInstA,5},{kInstM,0},{kFrenado,5},{kOscuro,4200},{kCuerpo,.6f}}},
+        {"Órgano de velorio",  {{kInstA,6},{kInstM,6},{kFrenado,7},{kOscuro,3200},{kEspacio,.4f}}},
         {"Coro fantasma",      {{kInstA,7},{kInstM,1},{kFrenado,8},{kEspacio,.5f},{kOscuro,3800}}},
         {"Guitarra húmeda",    {{kInstA,8},{kInstM,8},{kFrenado,5}}},
         {"Rhodes con humo",    {{kInstA,3},{kInstM,9},{kFrenado,4},{kCuerpo,.65f},{kOscuro,5000}}},
@@ -60,20 +60,21 @@ public:
         auto b = [&](int id, const char* n, bool d) { l.add(std::make_unique<AudioParameterBool>(ParameterID(kIds[id], 1), u8(n), d)); };
         auto pct = [&](int id, const char* n, float d) { l.add(std::make_unique<AudioParameterFloat>(ParameterID(kIds[id], 1), u8(n), NormalisableRange<float>(0, 1, .01f), d, AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v * 100)) + " %"; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue() / 100; }))); };
         StringArray notes; for (auto* n : kNotes) notes.add(n);
-        ch(kNota, "Nota", notes, 2); ch(kClima, "Clima", moods(), 0); ch(kCompases, "Compases", {"2 compases", "4 compases", "8 compases"}, 1); pct(kDiso, "Disonancia", .5f); pct(kMov, "Movimiento", .35f);
-        b(kAcOn, "Acordes", true); b(kMeOn, "Melodía", true); b(kBaOn, "Bajo", false); ch(kInstA, "Instrumento acordes", instruments(), 0); ch(kInstM, "Instrumento melodía", instruments(), 1);
+        ch(kNota, "Nota", notes, 2); ch(kClima, "Clima", moods(), 0); ch(kCompases, "Compases", {"2 compases", "4 compases", "8 compases"}, 2); pct(kDiso, "Disonancia", .5f); pct(kMov, "Movimiento", .35f);
+        b(kAcOn, "Acordes", true); b(kMeOn, "Melodía", true); b(kBaOn, "Bajo", false); ch(kInstA, "Instrumento acordes", instruments(), 0); ch(kInstM, "Instrumento melodía", instruments(), 0);
         l.add(std::make_unique<I>(ParameterID(kIds[kFrenado], 1), "Frenado", 0, 12, 5, AudioParameterIntAttributes().withStringFromValueFunction([](int v, int) { return String(v) + " st"; }).withValueFromStringFunction([](const String& s) { return s.getIntValue(); })));
         pct(kCuerpo, "Cuerpo", .5f); pct(kVinilo, "Vinilo", .2f); pct(kEspacio, "Espacio", .25f); b(kSp, "SP", true); l.add(std::make_unique<I>(ParameterID(kIds[kMugre], 1), "Mugre", 0, 12, 2));
         NormalisableRange<float> hz(400, 14000, 1); hz.setSkewForCentre(3000); l.add(std::make_unique<AudioParameterFloat>(ParameterID(kIds[kOscuro], 1), "Tono", hz, 7000.f, AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " Hz"; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue(); })));
-        pct(kNivelMel, "Nivel melodía", .7f);
+        pct(kNivelMel, "Nivel melodía", .85f);
         l.add(std::make_unique<AudioParameterFloat>(ParameterID(kIds[kVolumen], 1), "Volumen", NormalisableRange<float>(-24, 12, .1f), 0.f, AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue(); })));
-        b(kSeguir, "Tocar con FL", true); return l;
+        b(kSeguir, "Tocar con FL", true);
+        ch(kCada, "Acordes cada", {"Un acorde cada 4 compases", "Un acorde cada 2 compases", u8("Un acorde por compás"), "Acordes sin parar"}, 0); pct(kNivelAc, "Nivel acordes", .4f); return l;
     }
     float v(int i) const { return raw[i]->load(); }
-    mel::Settings settings() const { mel::Settings s; s.root = roundToInt(v(kNota)); s.mood = roundToInt(v(kClima)); s.bars = 2 << roundToInt(v(kCompases)); s.dissonance = v(kDiso); s.motion = v(kMov); s.chordSeed = chordSeed; s.melodySeed = melodySeed; return s; }
+    mel::Settings settings() const { mel::Settings s; s.root = roundToInt(v(kNota)); s.mood = roundToInt(v(kClima)); s.bars = 2 << roundToInt(v(kCompases)); s.dissonance = v(kDiso); s.motion = v(kMov); { static const int e[4] = {4, 2, 1, 0}; s.every = e[roundToInt(v(kCada))]; } s.chordSeed = chordSeed; s.melodySeed = melodySeed; return s; }
     mel::Sound sound() const {
         mel::Sound s; s.chordInstr = roundToInt(v(kInstA)); s.melodyInstr = roundToInt(v(kInstM)); s.chords = v(kAcOn) > .5f; s.melody = v(kMeOn) > .5f; s.bass = v(kBaOn) > .5f; s.slow = roundToInt(v(kFrenado));
-        s.body = v(kCuerpo); s.vinyl = v(kVinilo); s.space = v(kEspacio); s.sp = v(kSp) > .5f; s.mugre = v(kMugre); s.dark = v(kOscuro); s.melodyVol = v(kNivelMel); s.volumeDb = v(kVolumen); return s;
+        s.body = v(kCuerpo); s.vinyl = v(kVinilo); s.space = v(kEspacio); s.sp = v(kSp) > .5f; s.mugre = v(kMugre); s.dark = v(kOscuro); s.melodyVol = v(kNivelMel); s.chordVol = v(kNivelAc); s.volumeDb = v(kVolumen); return s;
     }
     String title() const { return String(kNotes[roundToInt(v(kNota))]) + " menor"; }
 
@@ -118,7 +119,7 @@ public:
         if (auto out = jobFile.createOutputStream()) { WavAudioFormat w; if (std::unique_ptr<AudioFormatWriter> wr{w.createWriterFor(out.get(), fs, 2, 24, {}, 0)}) { out.release(); ok = wr->writeFromAudioSampleBuffer(b, len + e->latency(), len); } }
         audioState = ok ? 2 : 0;
     }
-    int soundHash() const { double h = bpm.load(); for (int i = kAcOn; i < kSeguir; ++i) h = h * 1.37 + v(i); return (int)std::fmod(h * 100, 1e9); }
+    int soundHash() const { double h = bpm.load(); for (int i = kAcOn; i < kNum; ++i) h = std::fmod(h * 1.37 + v(i) * (i + 1), 1e6); return (int)std::fmod(h * 100, 1e9); }
     bool audioFresh() { if (audioState == 2 && (jobVersion != version || jobHash != soundHash())) audioState = 0; return audioState == 2; }
 
     // --- audio
@@ -148,11 +149,13 @@ public:
     const String getProgramName(int) override { return {}; }
     void changeProgramName(int, const String&) override {}
     void getStateInformation(MemoryBlock& m) override { auto s = st.copyState(); s.setProperty("cs", (int)chordSeed, nullptr); s.setProperty("ms", (int)melodySeed, nullptr); if (auto x = s.createXml()) copyXmlToBinary(*x, m); }
-    void setStateInformation(const void* d, int n) override { if (auto x = getXmlFromBinary(d, n)) if (x->hasTagName(st.state.getType())) { auto t = ValueTree::fromXml(*x); chordSeed = (uint32_t)(int)t.getProperty("cs", 1); melodySeed = (uint32_t)(int)t.getProperty("ms", 1); st.replaceState(t); rebuild(); } }
+    void setStateInformation(const void* d, int n) override { if (auto x = getXmlFromBinary(d, n)) if (x->hasTagName(st.state.getType())) { auto t = ValueTree::fromXml(*x); chordSeed = (uint32_t)(int)t.getProperty("cs", 1); melodySeed = (uint32_t)(int)t.getProperty("ms", 1); const bool old = !t.getChildWithProperty("id", "acordesCada").isValid(); st.replaceState(t);
+            if (old) for (auto [id, x] : {std::pair<int, float>{kCada, 3.f}, {kNivelAc, .5f}}) { auto* q = st.getParameter(kIds[id]); q->setValueNotifyingHost(q->convertTo0to1(x)); } // un beat hecho con la 0.2 suena igual
+            rebuild(); } }
 
     SharedResourcePointer<BankHolder> holder; AudioProcessorValueTreeState st; mel::Pattern shown; std::atomic<bool> preview{false}; std::atomic<float> cursor{-1}, peak{0}; std::atomic<int> audioState{0}; std::atomic<double> bpm{85}; File jobFile; int version = 0, preset = 0; std::vector<std::pair<uint32_t, uint32_t>> past;
 private:
-    void timerCallback() override { const auto s = settings(); if (s.root != built.root || s.mood != built.mood || s.bars != built.bars || s.dissonance != built.dissonance || s.motion != built.motion) rebuild(); }
+    void timerCallback() override { const auto s = settings(); if (s.root != built.root || s.mood != built.mood || s.bars != built.bars || s.dissonance != built.dissonance || s.motion != built.motion || s.every != built.every) rebuild(); }
     std::atomic<float>* raw[kNum] {}; std::atomic<uint32_t> chordSeed{1}, melodySeed{1}; mel::Settings built; mel::Pattern live, pending; bool hasPending = false; SpinLock lock; mel::Engine eng; std::vector<float> right; double own = 0; bool wasOn = false;
     mel::Pattern jobPattern; mel::Sound jobSound; double jobBpm = 85; int jobVersion = -1, jobHash = 0;
 };
@@ -174,12 +177,12 @@ struct Panel : Component { // 960 x 560
         midi.text = u8("Arrastrá el MIDI a FL"); midi.file = [this] { return p.writeMidi(); }; midi.setBounds(40, 214, 200, 36); addAndMakeVisible(midi);
         wav.file = [this] { return p.jobFile; }; wav.click = [this] { p.renderAudio(); }; wav.setBounds(250, 214, 220, 36); addAndMakeVisible(wav);
         tog(kSeguir, "Tocar con FL", 480, 220, 104); combo(kCompases, nullptr, 592, 219, 108);
-        combo(kNota, "Nota", 40, 288, 82); combo(kClima, "Clima", 130, 288, 122); knob(kDiso, "Disonancia", 44, 350, 110); knob(kMov, "Movimiento", 176, 366, 88);
+        combo(kNota, "Nota", 40, 288, 82); combo(kClima, "Clima", 130, 288, 122); knob(kDiso, "Disonancia", 44, 346, 110); knob(kMov, "Movimiento", 176, 366, 88); combo(kCada, nullptr, 40, 506, 238);
         label("Sonido", 320, 280, 90); tog(kAcOn, "Acordes", 320, 314, 90); tog(kMeOn, "Melodía", 320, 346, 90); tog(kBaOn, "Bajo", 320, 378, 90); combo(kInstA, nullptr, 418, 313, 210); combo(kInstM, nullptr, 418, 345, 210); label("Contrabajo", 418, 381, 90);
         for (int i = 0; i < (int)presets().size(); ++i) pre.addItem(u8(presets()[(size_t)i].name), i + 1); pre.setSelectedId(p.preset + 1, dontSendNotification); pre.onChange = [this] { p.loadPreset(pre.getSelectedId() - 1); }; pre.setBounds(418, 276, 210, 26); addAndMakeVisible(pre);
         const std::pair<int, const char*> k[] = {{kFrenado,"Frenado"},{kCuerpo,"Cuerpo"},{kVinilo,"Vinilo"},{kEspacio,"Espacio"}}; for (int i = 0; i < 4; ++i) knob(k[i].first, k[i].second, 318 + i * 82, 420, 66);
         const char* dn[] = {"Limpio", "Sucio", "Roto"}; for (int i = 0; i < 3; ++i) dirtB[i] = big(dn[i], 676 + i * 84, 275, 76, 28, [this, i] { p.setDirt(i); });
-        tog(kSp, "SP", 774, 478, 48); knob(kMugre, "Mugre", 684, 308, 100); knob(kOscuro, "Tono", 814, 308, 100); knob(kNivelMel, "Melodía", 708, 450, 52); knob(kVolumen, "Volumen", 838, 450, 52); setSize(960, 560);
+        tog(kSp, "SP", 812, 480, 44); knob(kMugre, "Mugre", 684, 308, 100); knob(kOscuro, "Tono", 814, 308, 100); knob(kNivelAc, "Acordes", 676, 450, 52); knob(kNivelMel, "Melodía", 748, 450, 52); knob(kVolumen, "Volumen", 866, 450, 52); setSize(960, 560);
     }
     TextButton* big(const char* n, int x, int y, int w, int h, std::function<void()> f) { auto* b = btn.add(new TextButton(u8(n))); b->setBounds(x, y, w, h); b->onClick = std::move(f); b->setColour(TextButton::buttonColourId, h > 40 ? cAmber : cDark); b->setColour(TextButton::textColourOffId, h > 40 ? cDark : cCream); addAndMakeVisible(b); return b; }
     void tog(int id, const char* n, int x, int y, int w) { auto* b = togs.add(new ToggleButton(u8(n))); b->setBounds(x, y, w, 24); addAndMakeVisible(b); ba.add(new AudioProcessorValueTreeState::ButtonAttachment(p.st, kIds[id], *b)); }
@@ -194,7 +197,7 @@ struct Panel : Component { // 960 x 560
     }
     void paint(Graphics& g) override {
         g.fillAll(cBody); drawLogo(g); g.setColour(cPanel); for (auto r : {Rectangle<int>(24,264,270,280), Rectangle<int>(304,264,346,280), Rectangle<int>(660,264,276,280)}) g.fillRoundedRectangle(r.toFloat(), 6);
-        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.2", 366, 34, 40, 20, Justification::left);
+        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.3", 366, 34, 40, 20, Justification::left);
         g.setColour(cLcd); g.fillRoundedRectangle(40, 70, 660, 138, 5); const auto& n = p.shown; const float X = 50, W = 640, Y = 96, H = 104; const bool on[3] = {p.v(kAcOn) > .5f, p.v(kMeOn) > .5f, p.v(kBaOn) > .5f};
         g.setColour(cAmber); g.setFont(FontOptions(14.f, Font::bold)); g.drawText(p.title() + u8("  ·  ") + moods()[roundToInt(p.v(kClima))] + u8("  ·  ") + String(roundToInt(p.bpm.load())) + " BPM", 50, 73, 400, 20, Justification::left);
         g.setFont(FontOptions(12.f)); g.setColour(cAmber.withAlpha(.6f)); g.drawText("acordes", 520, 73, 60, 20, Justification::right); g.setColour(cCream); g.drawText(u8("melodía"), 584, 73, 54, 20, Justification::right); g.setColour(cAmber.withAlpha(.35f)); g.drawText("bajo", 640, 73, 50, 20, Justification::right);

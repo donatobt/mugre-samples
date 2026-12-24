@@ -9,7 +9,8 @@
 namespace mel {
 struct Note { double start, len; int pitch, vel, layer; }; // en negras; capa 0 acordes, 1 melodia, 2 bajo
 struct Settings {
-    int root = 2, mood = 0, bars = 4;
+    int root = 2, mood = 0, bars = 8;
+    int every = 4; // compases entre acordes; 0 = sin parar (el generador de la 0.2, para no cambiar proyectos viejos)
     float dissonance = 0.5f, motion = 0.4f;
     uint32_t chordSeed = 1, melodySeed = 1;
 };
@@ -54,13 +55,71 @@ class Generator {
 public:
     static Pattern make(const Settings& s) {
         Pattern p; p.beats = s.bars * 4;
-        chords(p, s); melody(p, s); bass(p, s);
+        if (s.every == 0) { chords(p, s); melody(p, s); bass(p, s); }
+        else { marks(p, s); phrase(p, s); lowNotes(p, s); }
         for (auto& n : p.notes) n.len = std::max(0.1, std::min(n.len, p.beats - n.start));
         std::sort(p.notes.begin(), p.notes.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
         return p;
     }
 private:
     static double chordLen(const Pattern& p) { return p.beats / (double)p.chords.size(); }
+
+    // --- Pocos acordes que marcan: un golpe, tres notas y la raiz grave, y se dejan morir
+    static void marks(Pattern& p, const Settings& s) {
+        Rng r(s.chordSeed); const auto& all = progressions(s.mood); const auto& src = all[(size_t)r.i((int)all.size())];
+        const int count = std::max(1, s.bars / s.every); p.chords.clear();
+        for (int c = 0; c < count; ++c) { // siempre arranca en la tonica; los demas salen de la progresion
+            if (c == 0) { Chord h = src[0]; for (auto& x : src) if (x.off == 0) { h = x; break; } h.off = 0; p.chords.push_back(h); }
+            else if (count <= 2) { std::vector<Chord> o; for (auto& x : src) if (x.off != 0) o.push_back(x); p.chords.push_back(o.empty() ? src.back() : o[(size_t)r.i((int)o.size())]); }
+            else p.chords.push_back(src[(size_t)c % src.size()]);
+        }
+        const double L = chordLen(p); const int T[4] = {1, 11, 6, 8}, pick = T[r.i(4)]; const bool tense = r.p(0.15 + 0.8 * s.dissonance), roll = r.p(0.35), echo = r.p(0.15 + 0.6 * s.motion);
+        std::vector<int> prev;
+        for (int c = 0; c < count; ++c) {
+            const auto& ch = p.chords[(size_t)c]; const int b = s.root + ch.off; std::vector<int> pc{(b + ch.iv[1]) % 12, (b + (ch.iv.size() > 3 ? ch.iv[3] : ch.iv[2])) % 12};
+            const int t = (b + pick) % 12; if (tense && t != pc[0] && t != pc[1]) pc.push_back(t); else { const int f = (b + ch.iv[2]) % 12; if (f != pc[1]) pc.push_back(f); }
+            const auto v = voice(pc, prev, s.dissonance); prev = v; const double t0 = c * L, len = std::min(L * 0.98, 7.0); const int low = 36 + (b % 12 + 12) % 12, vel = 80 + r.i(10);
+            p.notes.push_back({t0, len, low, vel, 0}); double k = roll ? 0.09 : 0.012;
+            for (int n : v) { p.notes.push_back({t0 + k, len - k, n, vel - 6 + r.i(8), 0}); k += roll ? 0.09 : 0.015; }
+            if (echo && L >= 8) { p.notes.push_back({t0 + L - 1.5, 1.4, v[0], 50, 0}); p.notes.push_back({t0 + L - 1.49, 1.4, v.back(), 46, 0}); } // sombra antes del proximo
+        }
+    }
+    // --- La melodia lleva el loop: frase de dos compases, pocas notas, siempre igual salvo el cierre
+    static void phrase(Pattern& p, const Settings& s) {
+        Rng r(s.melodySeed ^ 0x2f6e2b1u); const auto& sc = scale(s.mood); const int N = (int)sc.size(), dens = s.motion < 0.3f ? 0 : s.motion < 0.65f ? 1 : 2;
+        static const std::vector<std::vector<double>> A[3] = {{{0,2.5},{0,1.5},{1,3},{0,3}}, {{0,1,2.5},{0,1.5,3},{0,0.5,2.5},{0,1.5,2,3},{0.5,1.5,2.5}}, {{0,0.5,1.5,2.5,3},{0,1,1.5,2.5,3.5},{0,0.75,1.5,2.5,3},{0,0.5,1,2,3}}};
+        static const std::vector<std::vector<double>> B[3] = {{{0},{1.5},{0.5}}, {{0,1.5},{0,2.5},{0.5,1.5},{1}}, {{0,1,2.5},{0,0.5,1.5},{0,1.5,3}}};
+        auto rh = A[dens][(size_t)r.i((int)A[dens].size())]; for (double x : B[dens][(size_t)r.i((int)B[dens].size())]) rh.push_back(4 + x);
+        const int base = 57 + ((s.root + 3) % 12); // tonica entre 57 y 68: registro con cuerpo
+        auto pitch = [&](int d) { const int o = (int)floor((double)d / N); return base + sc[(size_t)(d - o * N)] + 12 * o; };
+        const int home = r.p(0.5) ? 4 : r.p(0.5) ? 2 : 7; // nota a la que vuelve: quinta, tercera u octava
+        int d = home; std::vector<int> pit; 
+        for (size_t i = 0; i < rh.size(); ++i) {
+            if (i) { if (d != home && r.p(0.38)) d = home; else d += (r.p(0.6) ? -1 : 1) * (r.p(0.72) ? 1 : 2 + r.i(2)); }
+            d = std::clamp(d, 0, N + 3); pit.push_back(pitch(d));
+        }
+        pit.back() = pitch(r.p(0.55) ? 0 : r.p(0.5) ? 2 : N); // descansa
+        // Una sola nota "mala", siempre en el mismo lugar: ahi vive el suspenso
+        const int bad = 1 + r.i((int)rh.size() - 1); const bool hasBad = r.p(0.2 + 0.8 * s.dissonance); const int kind = r.i(3);
+        const bool dyad = r.p(s.dissonance * 0.7); const int dy = r.i((int)rh.size()), gap = r.p(0.5) ? 6 : 11;
+        if (hasBad) pit[(size_t)bad] = kind == 0 ? base + 6 : kind == 1 ? base + 1 + (home >= 7 ? 12 : 0) : base + 11;
+        const int reps = std::max(1, s.bars / 2), change = r.i(3);
+        for (int k = 0; k < reps; ++k) {
+            const bool close = reps > 1 && k % 2 == 1 && (reps == 2 || k == reps - 1);
+            for (size_t i = 0; i < rh.size(); ++i) {
+                double len = (i + 1 < rh.size() ? rh[i + 1] : 8.0) - rh[i]; int n = pit[i];
+                if (close && i + 1 == rh.size()) { if (change == 0) continue; n += change == 1 ? 1 : -1; }
+                const double t = k * 8 + rh[i]; len = std::min(len * 0.98, 4.0);
+                p.notes.push_back({t + (rh[i] > 0 ? r.u() * 0.03 : 0), len, n, (i == 0 ? 92 : 80) + r.i(10) - 5, 1});
+                if (dyad && (int)i == dy) p.notes.push_back({t + 0.015, len, n - gap, 62 + r.i(8), 1});
+            }
+        }
+    }
+    static void lowNotes(Pattern& p, const Settings& s) { // una nota por acorde y, a veces, un empujon
+        Rng r(s.chordSeed ^ 0xabcdu); const double L = chordLen(p); const bool push = r.p(0.3 + 0.4 * s.motion);
+        for (size_t c = 0; c < p.chords.size(); ++c) { const int n = 28 + ((s.root + p.chords[c].off - 4) % 12 + 12) % 12;
+            for (double b = 0; b < L - 0.01; b += 8) { const double k = std::min(8.0, L - b); p.notes.push_back({c * L + b, std::min(3.6, k), n, 98, 2}); if (push && k >= 4) p.notes.push_back({c * L + b + k - 1.5, 1.4, n, 84, 2}); } }
+    }
 
     static void chords(Pattern& p, const Settings& s) {
         Rng r(s.chordSeed); const auto& all = progressions(s.mood); p.chords = all[(size_t)r.i((int)all.size())];
