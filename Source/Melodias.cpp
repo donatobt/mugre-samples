@@ -67,7 +67,7 @@ public:
         NormalisableRange<float> hz(400, 14000, 1); hz.setSkewForCentre(3000); l.add(std::make_unique<AudioParameterFloat>(ParameterID(kIds[kOscuro], 1), "Tono", hz, 7000.f, AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " Hz"; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue(); })));
         pct(kNivelMel, "Nivel melodía", .85f);
         l.add(std::make_unique<AudioParameterFloat>(ParameterID(kIds[kVolumen], 1), "Volumen", NormalisableRange<float>(-24, 12, .1f), 0.f, AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue(); })));
-        b(kSeguir, "Tocar con FL", true);
+        b(kSeguir, "Tocar con FL", false);
         ch(kCada, "Acordes cada", {"Un acorde cada 4 compases", "Un acorde cada 2 compases", u8("Un acorde por compás"), "Acordes sin parar"}, 0); pct(kNivelAc, "Nivel acordes", .4f); return l;
     }
     float v(int i) const { return raw[i]->load(); }
@@ -100,6 +100,7 @@ public:
     static Dirt dirt(int m) { static const Dirt d[3] = {{0, 0, .05f}, {1, 2, .2f}, {1, 8, .5f}}; return d[m]; }
     void setDirt(int m) { const auto d = dirt(m); for (auto [id, x] : {std::pair<int, float>{kSp, d.sp}, {kMugre, d.mugre}, {kVinilo, d.vinyl}}) { auto* p = st.getParameter(kIds[id]); p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1(x)); p->endChangeGesture(); } }
     int dirtNow() const { for (int m = 0; m < 3; ++m) { const auto d = dirt(m); if ((v(kSp) > .5f) == (d.sp > .5f) && roundToInt(v(kMugre)) == (int)d.mugre && std::abs(v(kVinilo) - d.vinyl) < .006f) return m; } return -1; }
+    void stopLoop() { preview = false; auto* q = st.getParameter(kIds[kSeguir]); if (q->getValue() > .5f) q->setValueNotifyingHost(0.f); } // ya esta en FL: que no suene doble
     File folder() const { auto f = File::getSpecialLocation(File::userDocumentsDirectory).getChildFile("Mugre Melodias"); f.createDirectory(); return f; }
     String fileName() const { return "Mugre - " + title() + " - " + String(roundToInt(bpm.load())) + " bpm - " + String((int)((chordSeed ^ melodySeed) % 100000)); }
     File writeMidi() const {
@@ -131,7 +132,8 @@ public:
         { const SpinLock::ScopedTryLockType tl(lock); if (tl.isLocked() && hasPending) { std::swap(live, pending); hasPending = false; eng.release(); } }
         double ppq = 0; bool playing = false;
         if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) { if (auto t = pos->getBpm()) if (*t > 20) bpm = *t; if (auto q = pos->getPpqPosition()) { ppq = *q; playing = pos->getIsPlaying(); } }
-        const bool host = playing && v(kSeguir) > .5f, on = host || (preview && !playing); if (!on && wasOn) eng.release(); if (on && !host && !wasOn) own = 0; wasOn = on;
+        const bool host = playing && (v(kSeguir) > .5f || preview), // con FL andando, Escuchar suena a tempo con el beat
+                   on = host || (preview && !playing); if (!on && wasOn) eng.release(); if (on && !host && !wasOn) own = 0; wasOn = on;
         for (auto m : midi) { const auto msg = m.getMessage(); if (msg.isNoteOn()) eng.noteOn(msg.getNoteNumber(), msg.getVelocity(), 0, -1, jlimit(0, total - 1, m.samplePosition)); else if (msg.isNoteOff()) eng.noteOff(msg.getNoteNumber()); else if (msg.isAllNotesOff() || msg.isAllSoundOff()) eng.release(); }
         midi.clear(); const double per = bpm / 60 / getSampleRate(); double at = host ? ppq : own;
         for (int i = 0; i < total;) { const int n = jmin(total - i, (int)right.size()); if (on) eng.sequence(live, at, bpm, n); float* L = b.getWritePointer(0, i); float* R = b.getNumChannels() > 1 ? b.getWritePointer(1, i) : right.data(); eng.render(L, R, n); if (b.getNumChannels() == 1) for (int k = 0; k < n; ++k) L[k] = .5f * (L[k] + R[k]); at += n * per; i += n; }
@@ -161,20 +163,20 @@ private:
 };
 
 struct Tile : Component { // boton que ademas se puede arrastrar a FL
-    std::function<File()> file; std::function<void()> click; String text; bool ready = true; bool dragging = false;
+    std::function<File()> file; std::function<void()> click, dropped; String text; bool ready = true; bool dragging = false;
     Tile() { setMouseCursor(MouseCursor::DraggingHandCursor); }
     void paint(Graphics& g) override { auto r = getLocalBounds().toFloat().reduced(1); g.setColour(ready ? cCream : cDark); g.fillRoundedRectangle(r, 4); g.setColour(ready ? cDark : cAmber); if (!ready) g.drawRoundedRectangle(r, 4, 1.5f);
         if (ready) for (int i = 0; i < 6; ++i) g.fillEllipse(10.f + (i % 2) * 6, 11.f + (i / 2) * 6, 3, 3); g.setFont(FontOptions(14.f, Font::bold)); g.drawText(text, getLocalBounds().withTrimmedLeft(ready ? 24 : 0), Justification::centred); }
     void mouseDown(const MouseEvent&) override { dragging = false; }
     void mouseUp(const MouseEvent&) override { if (!ready && click) click(); }
-    void mouseDrag(const MouseEvent& e) override { if (ready && !dragging && e.getDistanceFromDragStart() > 5) { dragging = true; auto f = file(); if (f.existsAsFile()) DragAndDropContainer::performExternalDragDropOfFiles({f.getFullPathName()}, false, this); } }
+    void mouseDrag(const MouseEvent& e) override { if (ready && !dragging && e.getDistanceFromDragStart() > 5) { dragging = true; auto f = file(); if (f.existsAsFile()) DragAndDropContainer::performExternalDragDropOfFiles({f.getFullPathName()}, false, this); if (dropped) dropped(); } }
 };
 
 struct Panel : Component { // 960 x 560
     Panel(Proc& pr) : p(pr) {
         big("GENERAR", 716, 94, 206, 52, [this] { p.generate(true, true); }); big("Otros acordes", 716, 152, 100, 28, [this] { p.generate(true, false); }); big("Otra melodía", 822, 152, 100, 28, [this] { p.generate(false, true); });
         big("Anterior", 716, 186, 100, 28, [this] { p.back(); }); play = big("Escuchar", 822, 186, 100, 28, [this] { p.preview = !p.preview; });
-        midi.text = u8("Arrastrá el MIDI a FL"); midi.file = [this] { return p.writeMidi(); }; midi.setBounds(40, 214, 200, 36); addAndMakeVisible(midi);
+        midi.text = u8("Arrastrá el MIDI a FL"); midi.file = [this] { return p.writeMidi(); }; midi.dropped = wav.dropped = [this] { p.stopLoop(); }; midi.setBounds(40, 214, 200, 36); addAndMakeVisible(midi);
         wav.file = [this] { return p.jobFile; }; wav.click = [this] { p.renderAudio(); }; wav.setBounds(250, 214, 220, 36); addAndMakeVisible(wav);
         tog(kSeguir, "Tocar con FL", 480, 220, 104); combo(kCompases, nullptr, 592, 219, 108);
         combo(kNota, "Nota", 40, 288, 82); combo(kClima, "Clima", 130, 288, 122); knob(kDiso, "Disonancia", 44, 346, 110); knob(kMov, "Movimiento", 176, 366, 88); combo(kCada, nullptr, 40, 506, 238);
@@ -197,7 +199,7 @@ struct Panel : Component { // 960 x 560
     }
     void paint(Graphics& g) override {
         g.fillAll(cBody); drawLogo(g); g.setColour(cPanel); for (auto r : {Rectangle<int>(24,264,270,280), Rectangle<int>(304,264,346,280), Rectangle<int>(660,264,276,280)}) g.fillRoundedRectangle(r.toFloat(), 6);
-        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.3", 366, 34, 40, 20, Justification::left);
+        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.4", 366, 34, 40, 20, Justification::left);
         g.setColour(cLcd); g.fillRoundedRectangle(40, 70, 660, 138, 5); const auto& n = p.shown; const float X = 50, W = 640, Y = 96, H = 104; const bool on[3] = {p.v(kAcOn) > .5f, p.v(kMeOn) > .5f, p.v(kBaOn) > .5f};
         g.setColour(cAmber); g.setFont(FontOptions(14.f, Font::bold)); g.drawText(p.title() + u8("  ·  ") + moods()[roundToInt(p.v(kClima))] + u8("  ·  ") + String(roundToInt(p.bpm.load())) + " BPM", 50, 73, 400, 20, Justification::left);
         g.setFont(FontOptions(12.f)); g.setColour(cAmber.withAlpha(.6f)); g.drawText("acordes", 520, 73, 60, 20, Justification::right); g.setColour(cCream); g.drawText(u8("melodía"), 584, 73, 54, 20, Justification::right); g.setColour(cAmber.withAlpha(.35f)); g.drawText("bajo", 640, 73, 50, 20, Justification::right);

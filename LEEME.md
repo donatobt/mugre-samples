@@ -16,5 +16,5 @@ JUCE se descarga solo al compilar y tiene su propia licencia (AGPLv3 o comercial
 Mismo motor SP, más Sub limpio, Pegada, Celular, detector de nota y Espacio para el kick.
 En FL: botón derecho en la flecha de envío del kick al canal del bajo > Sidechain to this track.
 
-## Mugre Melodias 0.3
+## Mugre Melodias 0.4
 Instrumento que genera acordes y melodías disonantes. Sonidos de Fluid R3 (licencia MIT, ver Assets/LICENCIA-instrumentos.txt).
