@@ -27,11 +27,26 @@ juce_add_plugin(MugreBajo
 target_sources(MugreBajo PRIVATE Source/Bajo.cpp)
 target_compile_definitions(MugreBajo PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(MugreBajo PRIVATE MugreAssets juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+juce_add_binary_data(MugreMelodyData HEADER_NAME MelodyData.h NAMESPACE MelodyData SOURCES
+  Assets/piano.ogg Assets/celesta.ogg Assets/vibra.ogg Assets/rhodes.ogg Assets/cuerdas.ogg Assets/tremolo.ogg
+  Assets/organo.ogg Assets/coro.ogg Assets/guitarra.ogg Assets/flauta.ogg Assets/bajo.ogg)
+set_target_properties(MugreMelodyData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_plugin(MugreMelodias
+  COMPANY_NAME "BoomBapLab" PLUGIN_MANUFACTURER_CODE Bbap PLUGIN_CODE Mgr3
+  FORMATS VST3 PRODUCT_NAME "Mugre Melodias" VST3_CATEGORIES Instrument VERSION 0.1.0
+  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE)
+target_sources(MugreMelodias PRIVATE Source/Melodias.cpp)
+target_compile_definitions(MugreMelodias PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(MugreMelodias PRIVATE MugreAssets MugreMelodyData juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 if(BUILD_CHECK)
   juce_add_console_app(Shot)
   target_sources(Shot PRIVATE test/shot.cpp)
   target_compile_definitions(Shot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(Shot PRIVATE MugreAssets juce::juce_audio_utils juce::juce_recommended_config_flags)
+  juce_add_console_app(ShotMelo)
+  target_sources(ShotMelo PRIVATE test/shot_melo.cpp)
+  target_compile_definitions(ShotMelo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(ShotMelo PRIVATE MugreAssets MugreMelodyData juce::juce_audio_utils juce::juce_recommended_config_flags)
   juce_add_console_app(ShotBajo)
   target_sources(ShotBajo PRIVATE test/shot_bajo.cpp)
   target_compile_definitions(ShotBajo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
