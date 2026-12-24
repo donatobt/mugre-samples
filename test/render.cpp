@@ -11,7 +11,7 @@ int main(int c, char** v) {
         if (k=="sp") p.spOn=x; else if (k=="filter") p.filterOn=x; else if (k=="airon") p.airOn=x; else if (k=="mono") p.mono=x;
         else if (k=="in") p.inputDb=x; else if (k=="out") p.outputDb=x; else if (k=="mix") p.mix=x; else if (k=="mugre") p.mugre=x;
         else if (k=="ch") p.channel=x; else if (k=="cut") p.cutoff=x; else if (k=="res") p.reso=x; else if (k=="move") p.move=x;
-        else if (k=="decay") p.decayMs=x; else if (k=="drive") p.drive=x; else if (k=="air") p.air=x; else if (k=="an") p.analog=x; else if (k=="pre") p.filterPre=x; else if (k=="from") p.airFrom=x;
+        else if (k=="decay") p.decayMs=x; else if (k=="drive") p.drive=x; else if (k=="air") p.air=x; else if (k=="grad") p.gradual=x; else if (k=="an") p.analog=x; else if (k=="pre") p.filterPre=x; else if (k=="from") p.airFrom=x;
         else { fprintf(stderr, "? %s\n", k.c_str()); return 1; } }
     sp::Engine e; e.set(p); e.prepare(atof(v[3]), 2);
     int lat = e.latency(); d.resize(d.size() + 2 * lat, 0.f); size_t n = d.size() / 2;

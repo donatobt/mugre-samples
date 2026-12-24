@@ -33,7 +33,7 @@ juce_add_binary_data(MugreMelodyData HEADER_NAME MelodyData.h NAMESPACE MelodyDa
 set_target_properties(MugreMelodyData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_plugin(MugreMelodias
   COMPANY_NAME "BoomBapLab" PLUGIN_MANUFACTURER_CODE Bbap PLUGIN_CODE Mgr3
-  FORMATS VST3 PRODUCT_NAME "Mugre Melodias" VST3_CATEGORIES Instrument VERSION 0.1.0
+  FORMATS VST3 PRODUCT_NAME "Mugre Melodias" VST3_CATEGORIES Instrument VERSION 0.2.0
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE)
 target_sources(MugreMelodias PRIVATE Source/Melodias.cpp)
 target_compile_definitions(MugreMelodias PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)

@@ -11,6 +11,7 @@ constexpr double kSampleRate = 26040.0;
 
 struct Params {
     bool spOn = true, filterOn = true, airOn = true, mono = false;
+    bool gradual = false;   // true: la suciedad del pitch crece de a poco (1 a 8) en vez de entrar de golpe
     bool filterPre = false; // true: el SSM2044 oscurece antes de la SP y la mugre queda arriba
     float inputDb = 0, outputDb = 0, mix = 1;
     int mugre = 0;          // semitonos del truco 33->45 RPM (0..12)
@@ -241,7 +242,7 @@ private:
         double body = 0, drift = 0;
         unsigned seed = 1;
         double rnd() { seed = seed * 1664525u + 1013904223u; return (int)seed / 2147483648.0; }
-        double h[4] = {}, capPh = 0, dacPh = 0, cap = 0, dac = 0, pend = 0, dcX = 0, dcY = 0;
+        double h[4] = {}, capPh = 0, dacPh = 0, cap = 0, capOld = 0, dac = 0, pend = 0, dcX = 0, dcY = 0;
     };
 
     static double softIn(double x) { // preamplificador: limpio hasta -3 dB y despues redondea
@@ -263,6 +264,13 @@ private:
         return x - s.body + (tanh(d * s.body + b) - tb) / (d * (1 - tb * tb));
     }
 
+    // Muestra que sale al DAC: repetida tal cual (roto) o acercada a la interpolada (suave)
+    double held(const Chan& s) const {
+        if (!p.gradual || mugreNow <= 0 || mugreNow >= 8) return s.cap;
+        const double w = 0.1 * pow(10, mugreNow / 8.0), v = w * s.cap + (1 - w) * (s.capOld + (s.cap - s.capOld) * s.capPh);
+        return std::floor(v * 2048 + 0.5) / 2048;
+    }
+
     double tick(Chan& s, double x, double g, double k, double comp) {
         double y = warm(s, x);
         if (p.filterOn && p.filterPre) y = vcf(s, y, g, k, comp);
@@ -279,6 +287,7 @@ private:
                 const double t = std::clamp((1 - before) / capInc, 0.0, 1.0); // entre h[2] y h[1]
                 const double a = s.h[3], b = s.h[2], c = s.h[1], d = s.h[0];
                 const double v = s.rnd() * 1.732 * noiseAmp + b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+                s.capOld = s.cap;
                 s.cap = std::clamp(std::floor(v * 2048 + 0.5), -2048.0, 2047.0) / 2048; // 12 bits, sin dither
             }
             // DAC a 26,04 kHz fijos: repite la ultima muestra (drop-sample).
@@ -289,10 +298,10 @@ private:
             s.dacPh += inc;
             if (s.dacPh >= 1) {
                 s.dacPh -= 1;
-                const double t = std::clamp((1 - b4) / inc, 0.0, 1.0), step = s.cap - s.dac;
+                const double t = std::clamp((1 - b4) / inc, 0.0, 1.0), next = held(s), step = next - s.dac;
                 const double r = 1 - t; // tiempo transcurrido desde el escalon
                 out += step * 0.5 * r * r;
-                s.dac = s.cap;
+                s.dac = next;
                 now = s.dac - step * 0.5 * t * t;
             }
             s.pend = now;

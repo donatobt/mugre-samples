@@ -15,13 +15,13 @@ struct SoundPreset { const char* name; std::vector<std::pair<int, float>> v; };
 static const std::vector<SoundPreset>& presets() {
     static const std::vector<SoundPreset> p {
         {"Piano de sótano",    {}},
-        {"Piano roto",         {{kInstM,0},{kFrenado,10},{kMugre,9},{kOscuro,2600},{kVinilo,.55f},{kCuerpo,.7f}}},
-        {"Celesta de terror",  {{kInstA,1},{kInstM,2},{kFrenado,7},{kEspacio,.4f},{kMugre,5}}},
-        {"Cuerdas paranoicas", {{kInstA,5},{kInstM,4},{kFrenado,5},{kOscuro,4200},{kMugre,6},{kCuerpo,.6f}}},
-        {"Órgano de velorio",  {{kInstA,6},{kInstM,9},{kFrenado,7},{kOscuro,3200},{kEspacio,.4f},{kMugre,5}}},
-        {"Coro fantasma",      {{kInstA,7},{kInstM,1},{kFrenado,8},{kEspacio,.5f},{kOscuro,3800},{kMugre,5}}},
-        {"Guitarra húmeda",    {{kInstA,8},{kInstM,8},{kFrenado,5},{kVinilo,.5f},{kMugre,6}}},
-        {"Rhodes con humo",    {{kInstA,3},{kInstM,9},{kFrenado,4},{kCuerpo,.65f},{kMugre,4},{kOscuro,5000}}},
+        {"Piano hundido",      {{kInstM,0},{kFrenado,10},{kOscuro,2600},{kCuerpo,.7f}}},
+        {"Celesta de terror",  {{kInstA,1},{kInstM,2},{kFrenado,7},{kEspacio,.4f}}},
+        {"Cuerdas paranoicas", {{kInstA,5},{kInstM,4},{kFrenado,5},{kOscuro,4200},{kCuerpo,.6f}}},
+        {"Órgano de velorio",  {{kInstA,6},{kInstM,9},{kFrenado,7},{kOscuro,3200},{kEspacio,.4f}}},
+        {"Coro fantasma",      {{kInstA,7},{kInstM,1},{kFrenado,8},{kEspacio,.5f},{kOscuro,3800}}},
+        {"Guitarra húmeda",    {{kInstA,8},{kInstM,8},{kFrenado,5}}},
+        {"Rhodes con humo",    {{kInstA,3},{kInstM,9},{kFrenado,4},{kCuerpo,.65f},{kOscuro,5000}}},
     };
     return p;
 }
@@ -63,7 +63,7 @@ public:
         ch(kNota, "Nota", notes, 2); ch(kClima, "Clima", moods(), 0); ch(kCompases, "Compases", {"2 compases", "4 compases", "8 compases"}, 1); pct(kDiso, "Disonancia", .5f); pct(kMov, "Movimiento", .35f);
         b(kAcOn, "Acordes", true); b(kMeOn, "Melodía", true); b(kBaOn, "Bajo", false); ch(kInstA, "Instrumento acordes", instruments(), 0); ch(kInstM, "Instrumento melodía", instruments(), 1);
         l.add(std::make_unique<I>(ParameterID(kIds[kFrenado], 1), "Frenado", 0, 12, 5, AudioParameterIntAttributes().withStringFromValueFunction([](int v, int) { return String(v) + " st"; }).withValueFromStringFunction([](const String& s) { return s.getIntValue(); })));
-        pct(kCuerpo, "Cuerpo", .5f); pct(kVinilo, "Vinilo", .35f); pct(kEspacio, "Espacio", .25f); b(kSp, "SP", true); l.add(std::make_unique<I>(ParameterID(kIds[kMugre], 1), "Mugre", 0, 12, 4));
+        pct(kCuerpo, "Cuerpo", .5f); pct(kVinilo, "Vinilo", .2f); pct(kEspacio, "Espacio", .25f); b(kSp, "SP", true); l.add(std::make_unique<I>(ParameterID(kIds[kMugre], 1), "Mugre", 0, 12, 2));
         NormalisableRange<float> hz(400, 14000, 1); hz.setSkewForCentre(3000); l.add(std::make_unique<AudioParameterFloat>(ParameterID(kIds[kOscuro], 1), "Tono", hz, 7000.f, AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " Hz"; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue(); })));
         pct(kNivelMel, "Nivel melodía", .7f);
         l.add(std::make_unique<AudioParameterFloat>(ParameterID(kIds[kVolumen], 1), "Volumen", NormalisableRange<float>(-24, 12, .1f), 0.f, AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; }).withValueFromStringFunction([](const String& s) { return s.getFloatValue(); })));
@@ -90,9 +90,15 @@ public:
     void back() { if (past.empty()) return; chordSeed = past.back().first; melodySeed = past.back().second; past.pop_back(); rebuild(); }
     void loadPreset(int i) {
         if (!isPositiveAndBelow(i, (int)presets().size())) return;
-        for (int id : {kInstA, kInstM, kFrenado, kCuerpo, kVinilo, kEspacio, kSp, kMugre, kOscuro, kNivelMel}) { auto* p = st.getParameter(kIds[id]); float x = p->getDefaultValue(); for (auto& kv : presets()[(size_t)i].v) if (kv.first == id) x = p->convertTo0to1(kv.second); p->beginChangeGesture(); p->setValueNotifyingHost(x); p->endChangeGesture(); }
+        for (int id : {kInstA, kInstM, kFrenado, kCuerpo, kEspacio, kOscuro, kNivelMel}) { // la suciedad la elige la persona, no el preset
+            auto* p = st.getParameter(kIds[id]); float x = p->getDefaultValue(); for (auto& kv : presets()[(size_t)i].v) if (kv.first == id) x = p->convertTo0to1(kv.second); p->beginChangeGesture(); p->setValueNotifyingHost(x); p->endChangeGesture(); }
         preset = i;
     }
+    // Limpio, Sucio y Roto mueven las perillas a la vista: despues se puede retocar
+    struct Dirt { float sp, mugre, vinyl; };
+    static Dirt dirt(int m) { static const Dirt d[3] = {{0, 0, .05f}, {1, 2, .2f}, {1, 8, .5f}}; return d[m]; }
+    void setDirt(int m) { const auto d = dirt(m); for (auto [id, x] : {std::pair<int, float>{kSp, d.sp}, {kMugre, d.mugre}, {kVinilo, d.vinyl}}) { auto* p = st.getParameter(kIds[id]); p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1(x)); p->endChangeGesture(); } }
+    int dirtNow() const { for (int m = 0; m < 3; ++m) { const auto d = dirt(m); if ((v(kSp) > .5f) == (d.sp > .5f) && roundToInt(v(kMugre)) == (int)d.mugre && std::abs(v(kVinilo) - d.vinyl) < .006f) return m; } return -1; }
     File folder() const { auto f = File::getSpecialLocation(File::userDocumentsDirectory).getChildFile("Mugre Melodias"); f.createDirectory(); return f; }
     String fileName() const { return "Mugre - " + title() + " - " + String(roundToInt(bpm.load())) + " bpm - " + String((int)((chordSeed ^ melodySeed) % 100000)); }
     File writeMidi() const {
@@ -172,7 +178,8 @@ struct Panel : Component { // 960 x 560
         label("Sonido", 320, 280, 90); tog(kAcOn, "Acordes", 320, 314, 90); tog(kMeOn, "Melodía", 320, 346, 90); tog(kBaOn, "Bajo", 320, 378, 90); combo(kInstA, nullptr, 418, 313, 210); combo(kInstM, nullptr, 418, 345, 210); label("Contrabajo", 418, 381, 90);
         for (int i = 0; i < (int)presets().size(); ++i) pre.addItem(u8(presets()[(size_t)i].name), i + 1); pre.setSelectedId(p.preset + 1, dontSendNotification); pre.onChange = [this] { p.loadPreset(pre.getSelectedId() - 1); }; pre.setBounds(418, 276, 210, 26); addAndMakeVisible(pre);
         const std::pair<int, const char*> k[] = {{kFrenado,"Frenado"},{kCuerpo,"Cuerpo"},{kVinilo,"Vinilo"},{kEspacio,"Espacio"}}; for (int i = 0; i < 4; ++i) knob(k[i].first, k[i].second, 318 + i * 82, 420, 66);
-        tog(kSp, "SP 12 bits", 668, 280, 100); knob(kMugre, "Mugre", 684, 308, 100); knob(kOscuro, "Tono", 814, 308, 100); knob(kNivelMel, "Melodía", 708, 450, 52); knob(kVolumen, "Volumen", 838, 450, 52); setSize(960, 560);
+        const char* dn[] = {"Limpio", "Sucio", "Roto"}; for (int i = 0; i < 3; ++i) dirtB[i] = big(dn[i], 676 + i * 84, 275, 76, 28, [this, i] { p.setDirt(i); });
+        tog(kSp, "SP", 774, 478, 48); knob(kMugre, "Mugre", 684, 308, 100); knob(kOscuro, "Tono", 814, 308, 100); knob(kNivelMel, "Melodía", 708, 450, 52); knob(kVolumen, "Volumen", 838, 450, 52); setSize(960, 560);
     }
     TextButton* big(const char* n, int x, int y, int w, int h, std::function<void()> f) { auto* b = btn.add(new TextButton(u8(n))); b->setBounds(x, y, w, h); b->onClick = std::move(f); b->setColour(TextButton::buttonColourId, h > 40 ? cAmber : cDark); b->setColour(TextButton::textColourOffId, h > 40 ? cDark : cCream); addAndMakeVisible(b); return b; }
     void tog(int id, const char* n, int x, int y, int w) { auto* b = togs.add(new ToggleButton(u8(n))); b->setBounds(x, y, w, 24); addAndMakeVisible(b); ba.add(new AudioProcessorValueTreeState::ButtonAttachment(p.st, kIds[id], *b)); }
@@ -182,11 +189,12 @@ struct Panel : Component { // 960 x 560
     void refresh() {
         const bool fresh = p.audioFresh(); const String t = fresh ? u8("Arrastrá el audio a FL") : p.audioState == 1 ? u8("Preparando audio...") : u8("Preparar audio"); if (t != wav.text || wav.ready != fresh) { wav.text = t; wav.ready = fresh; wav.repaint(); }
         const bool pl = p.preview; play->setButtonText(pl ? "Parar" : "Escuchar"); play->setColour(TextButton::buttonColourId, pl ? cAmber : cDark); play->setColour(TextButton::textColourOffId, pl ? cDark : cCream);
+        const int d = p.dirtNow(); for (int i = 0; i < 3; ++i) { dirtB[i]->setColour(TextButton::buttonColourId, i == d ? cAmber : cDark); dirtB[i]->setColour(TextButton::textColourOffId, i == d ? cDark : cCream); }
         lev = jmax(p.peak.exchange(0), lev * .8f); repaint(40, 70, 660, 138); repaint(716, 228, 214, 12);
     }
     void paint(Graphics& g) override {
         g.fillAll(cBody); drawLogo(g); g.setColour(cPanel); for (auto r : {Rectangle<int>(24,264,270,280), Rectangle<int>(304,264,346,280), Rectangle<int>(660,264,276,280)}) g.fillRoundedRectangle(r.toFloat(), 6);
-        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.1", 366, 34, 40, 20, Justification::left);
+        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.2", 366, 34, 40, 20, Justification::left);
         g.setColour(cLcd); g.fillRoundedRectangle(40, 70, 660, 138, 5); const auto& n = p.shown; const float X = 50, W = 640, Y = 96, H = 104; const bool on[3] = {p.v(kAcOn) > .5f, p.v(kMeOn) > .5f, p.v(kBaOn) > .5f};
         g.setColour(cAmber); g.setFont(FontOptions(14.f, Font::bold)); g.drawText(p.title() + u8("  ·  ") + moods()[roundToInt(p.v(kClima))] + u8("  ·  ") + String(roundToInt(p.bpm.load())) + " BPM", 50, 73, 400, 20, Justification::left);
         g.setFont(FontOptions(12.f)); g.setColour(cAmber.withAlpha(.6f)); g.drawText("acordes", 520, 73, 60, 20, Justification::right); g.setColour(cCream); g.drawText(u8("melodía"), 584, 73, 54, 20, Justification::right); g.setColour(cAmber.withAlpha(.35f)); g.drawText("bajo", 640, 73, 50, 20, Justification::right);
@@ -195,7 +203,7 @@ struct Panel : Component { // 960 x 560
         if (const float c = p.cursor; c >= 0) { g.setColour(Colours::white.withAlpha(.8f)); g.fillRect(X + c / (float)n.beats * W, Y, 1.5f, H); }
         for (int i = 0; i < 20; ++i) { g.setColour(lev > Decibels::decibelsToGain(-57.f + 3 * i) ? (i > 17 ? Colour(0xffff5a4a) : cAmber) : cDark); g.fillRect(716 + i * 10.4f, 230.f, 8.f, 9.f); }
     }
-    Proc& p; OwnedArray<TextButton> btn; OwnedArray<Slider> sl; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; OwnedArray<ComboBox> cb; ComboBox pre; Tile midi, wav; TextButton* play = nullptr; float lev = 0;
+    Proc& p; OwnedArray<TextButton> btn; OwnedArray<Slider> sl; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; OwnedArray<ComboBox> cb; ComboBox pre; Tile midi, wav; TextButton* play = nullptr; TextButton* dirtB[3] {}; float lev = 0;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa; OwnedArray<AudioProcessorValueTreeState::ButtonAttachment> ba; OwnedArray<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
 };
 struct Ed : AudioProcessorEditor, Timer {

@@ -12,7 +12,7 @@ struct Bank { std::array<std::vector<float>, kInstr> d; std::atomic<bool> ready{
 
 struct Sound {
     int chordInstr = 0, melodyInstr = 1; bool chords = true, melody = true, bass = true;
-    int slow = 5; float vinyl = 0.35f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 4, melodyVol = 0.7f, volumeDb = 0; bool sp = true;
+    int slow = 5; float vinyl = 0.2f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 0, melodyVol = 0.7f, volumeDb = 0; bool sp = true;
 };
 
 class Engine {
@@ -67,7 +67,7 @@ public:
             }
             // Cuerpo: refuerza graves-medios y satura parejo
             double* ch[2] = {&l, &r}; const double k = 1 - exp(-2 * sp::kPi * 260 / fs), kh = 1 - exp(-2 * sp::kPi * 38 / fs);
-            for (int c = 0; c < 2; ++c) { double& x = *ch[c]; hp[c] += kh * (x - hp[c]); x -= hp[c]; bodyLp[c] += k * (x - bodyLp[c]); x += p.body * 0.9 * bodyLp[c]; const double g = 1 + 1.6 * p.body; x = (tanh(g * x + 0.12) - 0.11943) / g * 1.05; }
+            for (int c = 0; c < 2; ++c) { double& x = *ch[c]; hp[c] += kh * (x - hp[c]); x -= hp[c]; bodyLp[c] += k * (x - bodyLp[c]); x += p.body * 0.9 * bodyLp[c]; const double g = (1 + 1.6 * p.body) * (p.sp ? 1 : 0.45), z = p.sp ? 0.12 : 0.04; x = (tanh(g * x + z) - tanh(z)) / g * 1.05; }
             // Presencia: el raspado que tienen los vinilos entre 2 y 8 kHz
             for (int c = 0; c < 2; ++c) { double& x = *ch[c]; air[c] += (1 - exp(-2 * sp::kPi * 2200 / fs)) * (x - air[c]); x += 1.4 * (x - air[c]); }
             // Sala oscura
@@ -93,8 +93,9 @@ private:
     static constexpr double kWow = 0.012;
     struct Voice { bool on = false, key = false; int pitch = 0, wait = 0; const std::vector<float>* src = nullptr; size_t base = 0; double pos = 0, inc = 1, gain = 0, env = 1, rel = 0, left = 0, lp = 0, cut = 1, l = 1, r = 1; long age = 0; };
     void updateFx() {
-        sp::Params f; f.spOn = p.sp; f.mugre = (int)lround(p.mugre); f.channel = 2; f.filterOn = true; f.filterPre = true; f.cutoff = p.dark; f.reso = 0.08f; f.move = 0; f.drive = 0.35f;
-        f.airOn = false; f.analog = 1; f.inputDb = 3; f.outputDb = p.volumeDb - 1; fx.set(f);
+        sp::Params f; f.spOn = p.sp; f.gradual = true; f.mugre = (int)lround(p.mugre); f.channel = 2; f.filterOn = true; f.filterPre = true; f.cutoff = p.dark; f.reso = 0.08f; f.move = 0; f.drive = p.sp ? 0.35f : 0.08f;
+        f.airOn = false; f.analog = p.sp ? 1.f : 0.25f; f.inputDb = p.sp ? 3.f : 0.f; // sin SP: limpio de verdad
+        f.outputDb = p.volumeDb - (p.sp ? 1.f : 2.5f); fx.set(f);
     }
     const Bank& bank; Sound p; sp::Engine fx; std::array<Voice, 48> voices; double fs = 44100, lastPpq = -1;
     std::vector<float> wow[2], line[4]; size_t ix[4] = {}; double lp[4] = {}; int wi = 0; double ph1 = 0, ph2 = 0, bodyLp[2] = {}, hp[2] = {}, air[2] = {}, pop = 0, hiss = 0, act = 0; Rng rng{7};
