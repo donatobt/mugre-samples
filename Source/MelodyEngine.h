@@ -7,12 +7,13 @@
 #include <atomic>
 
 namespace mel {
-constexpr int kInstr = 11, kBankNotes = 18, kBankLow = 28, kBankStep = 4; constexpr double kBankRate = 32000, kSlot = 6.0;
+constexpr int kInstr = 13, kBankNotes = 18, kBankLow = 28, kBankStep = 4; constexpr double kBankRate = 32000, kSlot = 6.0;
+inline bool sustains(int i) { return (i >= 4 && i <= 7) || i == 9 || i >= 11; } // cuerdas, tremolo, organo, coro, flauta, violin y chelo
 struct Bank { std::array<std::vector<float>, kInstr> d; std::atomic<bool> ready{false}; };
 
 struct Sound {
     int chordInstr = 0, melodyInstr = 1; bool chords = true, melody = true, bass = true;
-    int slow = 5; float vinyl = 0.2f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 0, melodyVol = 0.85f, chordVol = 0.4f, volumeDb = 0; bool sp = true;
+    int slow = 5; float vinyl = 0.2f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 0, melodyVol = 0.85f, chordVol = 0.4f, volumeDb = 0; bool sp = true, tension = false;
 };
 
 class Engine {
@@ -27,7 +28,7 @@ public:
     }
     int latency() const { return fx.latency() + (int)(kWow * fs); }
     void set(const Sound& s) { p = s; updateFx(); }
-    void noteOn(int pitch, int vel, int layer, double len, int offset) { // len en segundos; < 0: hasta noteOff
+    void noteOn(int pitch, int vel, int layer, double len, int offset, float cents = 0, bool held = false) { // len en segundos; < 0: hasta noteOff
         Voice* v = &voices[0]; for (auto& x : voices) { if (!x.on) { v = &x; break; } if (x.age > v->age) v = &x; }
         const int ins = layer == 1 ? p.melodyInstr : layer == 2 ? 10 : p.chordInstr;
         const int src = pitch + p.slow; // elige la muestra mas aguda y la frena
@@ -37,6 +38,10 @@ public:
         v->gain = pow(vel / 100.0, 1.4) * (layer == 1 ? p.melodyVol * 1.05 : layer == 2 ? 0.95 : p.chordVol);
         const double pan = layer == 1 ? 0.18 : layer == 0 ? -0.12 : 0; v->l = 1 - pan; v->r = 1 + pan;
         v->left = len < 0 ? 1e12 : len * fs; v->rel = 1 / (0.12 * fs); v->cut = 1 - exp(-2 * sp::kPi * (3500 + 130.0 * vel) / fs);
+        if (p.tension && layer == 0) { // solo en la seccion Tension: notas que no se apagan y crecen de a poco
+            v->gain *= 1.7; v->inc *= exp2(cents / 1200.0);
+            if (sustains(ins) && (held || v->key)) { v->loop = true; v->att = 1 / ((held ? 0.5 : 0.05) * fs); v->rel = 1 / ((held ? 0.7 : 0.25) * fs); if (held) { v->sw = 0.6; v->swInc = 0.4 / std::max(1.0, 0.8 * len * fs); } }
+        }
     }
     void noteOff(int pitch) { for (auto& v : voices) if (v.on && v.key && v.pitch == pitch) v.left = 0; }
     void release() { for (auto& v : voices) v.left = 0; lastPpq = -1; }
@@ -44,11 +49,14 @@ public:
     // Dispara las notas del patron que caen en este bloque (ppq en negras)
     void sequence(const Pattern& pt, double ppq, double bpm, int n) {
         if (pt.notes.empty() || bpm < 20) return;
-        const double per = bpm / 60 / fs, L = pt.beats; if (lastPpq >= 0 && fabs(ppq - lastPpq) > 0.02) for (auto& v : voices) if (!v.key) v.left = 0;
+        const bool jump = lastPpq < 0 || fabs(ppq - lastPpq) > 0.02; const double per = bpm / 60 / fs, L = pt.beats; if (lastPpq >= 0 && fabs(ppq - lastPpq) > 0.02) for (auto& v : voices) if (!v.key) v.left = 0;
         const double end = ppq + n * per; lastPpq = end;
         for (auto& e : pt.notes) {
             if (!(e.layer == 0 ? p.chords : e.layer == 1 ? p.melody : p.bass)) continue;
-            for (double t = e.start + std::ceil((ppq - e.start) / L - 1e-9) * L; t < end - 1e-9; t += L) noteOn(e.pitch, e.vel, e.layer, e.len / per / fs, std::clamp((int)((t - ppq) / per), 0, n - 1));
+            if (e.held && jump) { // si se entra por la mitad del loop, la nota larga tiene que estar sonando
+                const double in = ppq - L * std::floor(ppq / L) - e.start; if (in > 0.01 && in < e.len - 0.1) noteOn(e.pitch, e.vel, e.layer, (e.len - in) / per / fs, 0, e.cents, true);
+            }
+            for (double t = e.start + std::ceil((ppq - e.start) / L - 1e-9) * L; t < end - 1e-9; t += L) noteOn(e.pitch, e.vel, e.layer, e.len / per / fs, std::clamp((int)((t - ppq) / per), 0, n - 1), e.cents, e.held);
         }
     }
     void render(float* L, float* R, int n) {
@@ -61,6 +69,12 @@ public:
                 const size_t a = v.base + (size_t)v.pos; const double f = v.pos - floor(v.pos); const float* d = v.src->data() + a;
                 const double x0 = v.pos >= 1 ? d[-1] : 0, x1 = d[0], x2 = d[1], x3 = d[2];
                 double x = x1 + 0.5 * f * (x2 - x0 + f * (2 * x0 - 5 * x1 + 4 * x2 - x3 + f * (3 * (x1 - x2) + x3 - x0)));
+                if (v.loop) { // sostiene: funde el final de la muestra con su propia parte estable
+                    const double z = (v.pos - (kLoopB - kLoopX)) / kLoopX;
+                    if (z > 0) { const size_t a2 = a - (size_t)(kLoopB - kLoopA); const float* e2 = v.src->data() + a2; const double y = e2[0] + f * (e2[1] - e2[0]), c = std::min(1.0, z) * sp::kPi / 2; x = x * cos(c) + y * sin(c); }
+                    if (v.pos + v.inc >= kLoopB) v.pos -= kLoopB - kLoopA;
+                }
+                if (v.att > 0) { v.in = std::min(1.0, v.in + v.att); v.sw = std::min(1.0, v.sw + v.swInc); x *= v.in * v.in * v.sw; }
                 v.pos += v.inc; v.lp += v.cut * (x - v.lp); x = v.lp * v.gain * v.env;
                 if (--v.left <= 0) { v.env -= v.rel; if (v.env <= 0) v.on = false; }
                 ++v.age; l += x * v.l; r += x * v.r;
@@ -90,8 +104,8 @@ public:
         for (int i = 0; i < n; ++i) for (float* x : io) { const double a = fabs(x[i]); if (a > 0.8) x[i] = (float)std::copysign(0.8 + 0.19 * tanh((a - 0.8) / 0.19), x[i]); }
     }
 private:
-    static constexpr double kWow = 0.012;
-    struct Voice { bool on = false, key = false; int pitch = 0, wait = 0; const std::vector<float>* src = nullptr; size_t base = 0; double pos = 0, inc = 1, gain = 0, env = 1, rel = 0, left = 0, lp = 0, cut = 1, l = 1, r = 1; long age = 0; };
+    static constexpr double kWow = 0.012, kLoopA = 1.8 * kBankRate, kLoopB = 5.5 * kBankRate, kLoopX = 1.2 * kBankRate;
+    struct Voice { bool on = false, key = false, loop = false; double att = 0, in = 0, sw = 1, swInc = 0; int pitch = 0, wait = 0; const std::vector<float>* src = nullptr; size_t base = 0; double pos = 0, inc = 1, gain = 0, env = 1, rel = 0, left = 0, lp = 0, cut = 1, l = 1, r = 1; long age = 0; };
     void updateFx() {
         sp::Params f; f.spOn = p.sp; f.gradual = true; f.mugre = (int)lround(p.mugre); f.channel = 2; f.filterOn = true; f.filterPre = true; f.cutoff = p.dark; f.reso = 0.08f; f.move = 0; f.drive = p.sp ? 0.35f : 0.08f;
         f.airOn = false; f.analog = p.sp ? 1.f : 0.25f; f.inputDb = p.sp ? 3.f : 0.f; // sin SP: limpio de verdad

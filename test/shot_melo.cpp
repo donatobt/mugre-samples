@@ -10,9 +10,13 @@ int main(int, char** v) {
     for (int k = 0; k < 700; ++k) { p.processBlock(b, m); h.q += 512 * 82.0 / 60 / 44100; pk = jmax(pk, b.getMagnitude(0, 512)); if (k == 500) p.renderAudio(); if (k % 4 == 0) dynamic_cast<Timer*>(e.get())->timerCallback(); }
     printf("pico %.2f, tiempo real x%.0f\n", pk, 700 * 512 / 44.1 / (Time::getMillisecondCounterHiRes() - t));
     MemoryBlock s; p.getStateInformation(s); Proc r; r.setStateInformation(s.getData(), (int)s.getSize()); bool same = r.shown.notes.size() == p.shown.notes.size(); for (size_t i = 0; same && i < p.shown.notes.size(); ++i) same = p.shown.notes[i].pitch == r.shown.notes[i].pitch && p.shown.notes[i].start == r.shown.notes[i].start; printf("guardar y abrir igual: %d\n", same);
-    { Proc a; auto t = a.st.copyState(); for (auto* id : {"acordesCada", "nivelAc"}) t.removeChild(t.getChildWithProperty("id", id), nullptr); t.setProperty("cs", 9, nullptr); t.setProperty("ms", 4, nullptr); MemoryBlock o; AudioProcessor::copyXmlToBinary(*t.createXml(), o);
-      Proc c; c.setStateInformation(o.getData(), (int)o.getSize()); printf("estado viejo: acordes cada %d, nivel %.2f\n", c.settings().every, c.sound().chordVol); }
+    { Proc a; auto t = a.st.copyState(); for (auto* id : {"acordesCada", "nivelAc", "modo", "tipo"}) t.removeChild(t.getChildWithProperty("id", id), nullptr); t.setProperty("cs", 9, nullptr); t.setProperty("ms", 4, nullptr); MemoryBlock o; AudioProcessor::copyXmlToBinary(*t.createXml(), o);
+      Proc c; c.setStateInformation(o.getData(), (int)o.getSize()); printf("estado viejo: acordes cada %d, modo %d, nivel %.2f\n", c.settings().every, c.settings().mode, c.sound().chordVol); }
     auto mf = p.writeMidi(); MidiFile q; FileInputStream in(mf); q.readFrom(in); printf("%s: %d eventos\n", mf.getFileName().toRawUTF8(), q.getTrack(0)->getNumEvents());
     while (p.audioState == 1) Thread::sleep(20); dynamic_cast<Timer*>(e.get())->timerCallback(); printf("audio %d %s %lld bytes\n", p.audioState.load(), p.jobFile.getFullPathName().toRawUTF8(), (long long)p.jobFile.getSize());
     auto im = e->createComponentSnapshot(e->getLocalBounds(), true, 2.f); File f(v[1]); f.deleteFile(); FileOutputStream o(f); PNGImageFormat().writeImageToStream(im, o);
+    // seccion Tension con violin, entrando por la mitad del loop
+    p.loadPreset(8); p.st.getParameter("modo")->setValueNotifyingHost(1.f); p.st.getParameter("tipo")->setValueNotifyingHost(p.st.getParameter("tipo")->convertTo0to1(2.f)); p.rebuild(); h.q = 13; float lo = 9, hi = 0;
+    for (int k = 0; k < 900; ++k) { p.processBlock(b, m); h.q += 512 * 82.0 / 60 / 44100; if (k > 120) { float x = b.getRMSLevel(0, 0, 512); lo = jmin(lo, x); hi = jmax(hi, x); } if (k % 4 == 0) dynamic_cast<Timer*>(e.get())->timerCallback(); }
+    printf("tension: %d notas, rms %.3f a %.3f\n", (int)p.shown.notes.size(), lo, hi); p.writeMidi(); { auto im2 = e->createComponentSnapshot(e->getLocalBounds(), true, 2.f); File f2(v[2]); f2.deleteFile(); FileOutputStream o2(f2); PNGImageFormat().writeImageToStream(im2, o2); }
 }

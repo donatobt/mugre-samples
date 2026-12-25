@@ -7,10 +7,12 @@
 #include <vector>
 
 namespace mel {
-struct Note { double start, len; int pitch, vel, layer; }; // en negras; capa 0 acordes, 1 melodia, 2 bajo
+struct Note { double start, len; int pitch, vel, layer; float cents = 0; bool held = false; }; // en negras; capa 0 acordes, 1 melodia, 2 bajo
 struct Settings {
     int root = 2, mood = 0, bars = 8;
     int every = 4; // compases entre acordes; 0 = sin parar (el generador de la 0.2, para no cambiar proyectos viejos)
+    int mode = 0, type = 0;  // modo 1 = Tension; tipo 0 sorpresa, 1 una nota, 2 dos notas, 3 acorde, 4 pulso
+    bool sustains = false;   // el instrumento puede sostener (cuerdas, organo) o se apaga solo (piano)
     float dissonance = 0.5f, motion = 0.4f;
     uint32_t chordSeed = 1, melodySeed = 1;
 };
@@ -55,7 +57,8 @@ class Generator {
 public:
     static Pattern make(const Settings& s) {
         Pattern p; p.beats = s.bars * 4;
-        if (s.every == 0) { chords(p, s); melody(p, s); bass(p, s); }
+        if (s.mode == 1) tension(p, s);
+        else if (s.every == 0) { chords(p, s); melody(p, s); bass(p, s); }
         else { marks(p, s); phrase(p, s); lowNotes(p, s); }
         for (auto& n : p.notes) n.len = std::max(0.1, std::min(n.len, p.beats - n.start));
         std::sort(p.notes.begin(), p.notes.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
@@ -64,6 +67,38 @@ public:
 private:
     static double chordLen(const Pattern& p) { return p.beats / (double)p.chords.size(); }
 
+    // --- Tension: casi nada. Una nota, un choque o un acorde estirado durante todo el loop
+    static void tension(Pattern& p, const Settings& s) {
+        Rng r(s.chordSeed ^ 0x7e57u); const double B = p.beats; const int type = s.type ? s.type : 1 + r.i(4), root = s.root % 12; const float ds = s.dissonance;
+        p.chords = {{0, q::m}};
+        const int reg = 48 + 12 * (r.p(0.3) ? 0 : r.p(0.6) ? 1 : 2); // grave, medio o agudo
+        auto hold = [&](double t, double len, int n, int vel, float cents) { // sostenida, o golpes cada dos compases si el instrumento se apaga
+            if (s.sustains) { p.notes.push_back({t, len, n, vel, 0, cents, true}); return; }
+            for (double b = 0; b < len - 0.5; b += 8) p.notes.push_back({t + b, std::min(8.0, len - b), n, vel - (b > 0 ? 5 : 0), 0, cents, false});
+        };
+        static const int calm[4] = {0, 7, 3, 0}, harsh[4] = {8, 11, 6, 1}; const int top = reg + root + (r.p(ds * 0.55) ? harsh[r.i(4)] : calm[r.i(4)]);
+        // El unico movimiento posible: al final se corre un semitono, y vuelve al empezar
+        const bool slide = r.p(0.2 + 0.4 * ds) && s.bars > 2; const double cut = slide ? B * 0.75 : B; const int step = r.p(0.6) ? 1 : -1;
+        if (type == 1) {
+            const bool oct = r.p(0.5); hold(0, cut, top, 92, 0); if (oct) hold(0, B, top - 12, 74, -6); if (slide) hold(cut, B - cut, top + step, 90, 0);
+        } else if (type == 2) { // la segunda nota roza a la primera, apenas desafinada
+            static const int soft[3] = {7, 3, 5}, hard[4] = {1, 6, 13, 11}; const int gap = r.p(0.25 + 0.75 * ds) ? hard[r.i(4)] : soft[r.i(3)]; const double in = r.p(0.45) ? B / 2 : 0; const float off = (float)(ds * (6 + 12 * r.u()));
+            hold(0, B, top, 90, 0); hold(in, B - in, top + gap - (top + gap > 86 ? 12 : 0), 80, off);
+        } else if (type == 3) {
+            const auto& all = progressions(s.mood); const auto& src = all[(size_t)r.i((int)all.size())]; Chord ch = src[0]; ch.off = 0; p.chords = {ch}; static const int T[4] = {1, 11, 6, 8};
+            std::vector<int> pc{(root + ch.iv[1]) % 12, (root + ch.iv[2]) % 12}; if (r.p(0.15 + 0.8 * ds)) { const int t = (root + T[r.i(4)]) % 12; if (t != pc[0] && t != pc[1]) pc.push_back(t); }
+            const auto v = voice(pc, {}, ds); hold(0, B, 36 + root, 88, 0); hold(0, B, 43 + root, 70, 0);
+            for (size_t i = 0; i < v.size(); ++i) { const bool mv = slide && i + 1 == v.size(); hold(0, mv ? cut : B, v[i], 80, (float)(r.u() * 8 - 4)); if (mv) hold(cut, B - cut, v[i] + step, 80, 0); }
+        } else { // pulso: el mismo golpe, siempre igual
+            static const std::vector<std::vector<double>> R[2] = {{{0}, {0, 2.5}, {0, 3}}, {{0, 1.5, 3}, {0, 2}, {0, 1, 2, 3}}}; const auto& rh = R[s.motion > 0.5f][(size_t)r.i(3)]; const bool dy = r.p(0.3 + 0.6 * ds); const int g = r.p(ds) ? (r.p(0.5) ? 6 : 11) : 12;
+            for (int b = 0; b < s.bars; ++b) for (size_t i = 0; i < rh.size(); ++i) { const double len = (i + 1 < rh.size() ? rh[i + 1] : 4.0) - rh[i]; const int n = top + (slide && b == s.bars - 1 ? step : 0), vl = (i ? 74 : 90) + r.i(8) - 4; const double t = b * 4 + rh[i] + (i ? r.u() * 0.03 : 0); p.notes.push_back({t, len * 0.96, n, vl, 0}); if (dy) p.notes.push_back({t + 0.01, len * 0.96, n - g, vl - 14, 0}); }
+        }
+        if (s.motion >= 0.3f) { // detalle: una nota suelta, lejos, siempre en el mismo lugar
+            Rng m(s.melodySeed ^ 0x11d7u); const auto& sc = scale(s.mood); const int n = 72 + (root > 6 ? root - 12 : root) + (m.p(ds * 0.6) ? harsh[m.i(4)] : sc[(size_t)m.i((int)sc.size())]); const int every = s.motion > 0.65f ? 2 : 4; const double at = 1 + 0.5 * m.i(5); const bool two = m.p(0.4);
+            for (int b = std::min(every, s.bars) - 1; b < s.bars; b += every) { p.notes.push_back({b * 4 + at, 2.5, n, 76, 1}); if (two) p.notes.push_back({b * 4 + at + 0.5, std::min(2.0, 3.4 - at), n + (m.p(0.5) ? 1 : -1), 64, 1}); }
+        }
+        for (double b = 0; b < B; b += 16) p.notes.push_back({b, std::min(8.0, B - b), 28 + ((root - 4) % 12 + 12) % 12, 96, 2});
+    }
     // --- Pocos acordes que marcan: un golpe, tres notas y la raiz grave, y se dejan morir
     static void marks(Pattern& p, const Settings& s) {
         Rng r(s.chordSeed); const auto& all = progressions(s.mood); const auto& src = all[(size_t)r.i((int)all.size())];
