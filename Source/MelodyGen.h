@@ -14,7 +14,8 @@ struct Settings {
     int mode = 0, type = 0;  // modo 1 = Tension, 2 = Grimy; tipo 0 sorpresa, 1 una nota, 2 dos notas, 3 acorde, 4 pulso, 5 nota fija y golpe
     bool sustains = false;   // el instrumento puede sostener (cuerdas, organo) o se apaga solo (piano)
     float dissonance = 0.5f, motion = 0.4f;
-    uint32_t chordSeed = 1, melodySeed = 1;
+    int bassStyle = 0;       // 0 notas largas, 1 grimy, 2 caminando, 3 rebotado, 4 melodico
+    uint32_t chordSeed = 1, melodySeed = 1, bassSeed = 1;
 };
 struct Rng {
     uint32_t s;
@@ -61,6 +62,7 @@ public:
         else if (s.mode == 2) grimy(p, s);
         else if (s.every == 0) { chords(p, s); melody(p, s); bass(p, s); }
         else { marks(p, s); phrase(p, s); lowNotes(p, s); }
+        if (s.bassStyle > 0) bassLine(p, s);
         for (auto& n : p.notes) n.len = std::max(0.1, std::min(n.len, p.beats - n.start));
         std::sort(p.notes.begin(), p.notes.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
         return p;
@@ -68,6 +70,53 @@ public:
 private:
     static double chordLen(const Pattern& p) { return p.beats / (double)p.chords.size(); }
 
+    // --- Bajo con vida propia: un riff de dos compases que sigue a los acordes, con un cierre cada cuatro
+    static void bassLine(Pattern& p, const Settings& s) {
+        p.notes.erase(std::remove_if(p.notes.begin(), p.notes.end(), [](const Note& n) { return n.layer == 2; }), p.notes.end());
+        Rng r(s.bassSeed ^ 0x8a55u); const double L = chordLen(p); const float ds = s.dissonance, mo = s.motion; const int st = s.bassStyle;
+        auto rootAt = [&](double t) { const auto& c = p.chords[std::min(p.chords.size() - 1, (size_t)(std::fmod(t, p.beats) / L + 1e-6))]; return 28 + ((s.root + c.off - 4) % 12 + 12) % 12; };
+        auto fit = [](int n) { while (n > 50) n -= 12; while (n < 26) n += 12; return n; };
+        struct E { double t, len; int step, vel; bool toNext; }; std::vector<E> f; // step: distancia a la raiz del acorde que suena
+        using V = std::vector<double>;
+        if (st == 1 || st == 3) {
+            static const std::vector<V> A1{{0,0.75,2.5}, {0,1.5,2.5,3.5}, {0,0.75,1.5,2.75}, {0,2.25,2.75,3.5}, {0,0.5,1.75,3}}, B1{{0,1.75,2.5}, {0,0.75,3,3.5}, {0.5,1.5,3.25}, {0,2.5,3,3.5}, {0,1.25,2.75}},
+                                        A3{{0,0.5,1.5,2,3.5}, {0,0.75,1.5,2.5,3.25}, {0,0.5,1.75,2.5,3}}, B3{{0,0.5,1.5,3,3.5}, {0,1.5,2.25,3,3.5}, {0,0.75,2,2.75,3.5}};
+            const auto& A = st == 1 ? A1 : A3; const auto& B = st == 1 ? B1 : B3; const V ra = A[(size_t)r.i((int)A.size())], rb = B[(size_t)r.i((int)B.size())];
+            static const int dark[5] = {1, 6, 10, 3, 13}, plain[5] = {0, 7, 10, 0, 3}; const int hook = r.p(0.25 + 0.6 * ds) ? dark[r.i(5)] : plain[r.i(5)];
+            for (int b = 0; b < 2; ++b) { const V& q = b ? rb : ra;
+                for (size_t i = 0; i < q.size(); ++i) {
+                    int step = q[i] < 0.01 ? 0 : st == 3 ? ((i & 1) ? 12 : r.p(0.3) ? 7 : 0) : r.p(0.42) ? 0 : r.p(0.5) ? hook : plain[r.i(5)];
+                    const double gap = (i + 1 < q.size() ? q[i + 1] : 4.0) - q[i]; const bool dead = st == 3 || r.p(0.35);
+                    f.push_back({b * 4 + q[i], gap * (dead ? 0.55 : 0.94), step, q[i] < 0.01 ? 104 : 86 + r.i(12), b == 1 && i + 1 == q.size()});
+                } }
+            if (r.p(0.15 + 0.7 * mo)) f.push_back({r.p(0.5) ? 1.25 : 3.25, 0.18, r.p(0.6) ? 0 : 12, 58, false}); // nota fantasma
+        } else if (st == 2) { // contrabajo caminando: negras que buscan la raiz siguiente
+            static const std::vector<std::vector<int>> W{{0,3,7}, {0,7,10}, {0,3,5}, {0,10,7}, {0,7,6}, {0,12,10}, {0,2,3}}; const auto w0 = W[(size_t)r.i((int)W.size())], w1 = W[(size_t)r.i((int)W.size())]; const bool skip = r.p(0.2 + 0.6 * mo);
+            for (int b = 0; b < 2; ++b) { for (int i = 0; i < 3; ++i) f.push_back({b * 4.0 + i, 0.88, (b ? w1 : w0)[(size_t)i], i == 0 ? 100 : 86 + r.i(8), false}); f.push_back({b * 4 + 3.0, skip && b ? 0.6 : 0.88, 0, 90, true}); if (skip && b) f.push_back({b * 4 + 2.67, 0.25, 0, 62, false}); }
+        } else { // melodico: una frase que canta y deja aire
+            static const std::vector<V> R{{0,1.5,2,2.5,4,5.5}, {0,0.5,1.5,3,4,4.5,6}, {0,2,2.5,3,4.5,5}, {0.5,1,1.5,3,4,5.5}, {0,0.75,1.5,2.25,3,4}}; static const int sc[7] = {0, 3, 5, 6, 7, 10, 12}; const V q = R[(size_t)r.i((int)R.size())]; int d = r.i(2) * 4;
+            for (size_t i = 0; i < q.size(); ++i) { const bool on = i == 0 || i + 1 == q.size(); int k = on ? 0 : sc[d]; if (k == 6 && !r.p(0.25 + 0.7 * ds)) k = 7; const double gap = i + 1 < q.size() ? q[i + 1] - q[i] : 2.0; f.push_back({q[i], gap * (r.p(0.7) ? 0.92 : 0.5), k, i == 0 ? 102 : 86 + r.i(12), false}); d = std::clamp(d + (r.p(0.55) ? -1 : 1) * (1 + r.i(2)), 0, 6); }
+            if (r.p(0.35 + 0.4 * mo)) f.push_back({7.5, 0.42, 0, 82, true});
+        }
+        const int ap = r.p(0.5 + 0.3 * ds) ? 1 : -1, fill = r.i(3); std::vector<Note> out;
+        for (double b = 0; b < p.beats - 0.01; b += 8) {
+            const bool closing = std::fmod(b + 8, 16) < 0.01 && p.beats > 8; double lastRoot = -1;
+            for (const auto& e : f) {
+                double t = b + e.t; if (t >= p.beats - 0.05) continue; const int root = rootAt(t); const double bar = std::floor(t / 4) * 4; int n = root + e.step;
+                if (e.toNext) { const int nx = rootAt(bar + 4); n = nx + (nx == root && r.p(0.3) ? 7 : ap); } // empuja hacia el acorde que viene
+                (void)lastRoot; const double off = std::fmod(t * 4 + 1e-6, 2) >= 0.99 ? 0.055 : 0; // swing de MPC en las semicorcheas
+                out.push_back({t + off, e.len, fit(n), e.vel, 2});
+            }
+            if (closing && fill < 2 && st != 2) { // cierre: dos o tres notas que caen antes de volver a empezar
+                const double t = b + 7; const int nx = rootAt(b + 8); out.erase(std::remove_if(out.begin(), out.end(), [&](const Note& n) { return n.start >= t - 0.3; }), out.end());
+                static const int F[2][3] = {{3, 2, 1}, {-2, -1, -1}}; const bool trip = r.p(0.4); for (int i = 0; i < (trip ? 3 : 2); ++i) out.push_back({t + i * (trip ? 0.33 : 0.5), trip ? 0.28 : 0.42, fit(nx + F[fill][trip ? i : i + 1 - (fill == 0 ? 1 : 0)]), 90 - i * 3, 2});
+            }
+        }
+        // Cada acorde nuevo entra con su raiz
+        for (size_t c = 0; c < p.chords.size(); ++c) { const double t = c * L; if (t > p.beats - 0.5) break; bool has = false; for (auto& n : out) if (fabs(n.start - t) < 0.3) { n.pitch = fit(rootAt(t)); has = true; break; } if (!has && st != 4) out.push_back({t, 0.7, fit(rootAt(t)), 98, 2}); }
+        std::sort(out.begin(), out.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
+        for (size_t i = 0; i < out.size(); ++i) { if (i + 1 < out.size()) { if (out[i + 1].start - out[i].start < 0.12) continue; out[i].len = std::min(out[i].len, out[i + 1].start - out[i].start - 0.01); } p.notes.push_back(out[i]); } // una nota por vez
+    }
     // --- Grimy: gestos de dos o tres notas y silencio. La ultima nota queda resonando
     static void grimy(Pattern& p, const Settings& s) {
         Rng r(s.chordSeed ^ 0x6121u), m(s.melodySeed ^ 0x33b5u); const float ds = s.dissonance; const int root = s.root % 12, base = 52 + ((root - 4) % 12 + 12) % 12;
