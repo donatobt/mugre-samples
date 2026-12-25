@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MugreSamples VERSION 0.5.0 LANGUAGES C CXX)
+project(MugreSamples VERSION 0.6.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
@@ -22,7 +22,7 @@ target_compile_definitions(MugreSamples PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=
 target_link_libraries(MugreSamples PRIVATE MugreAssets juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 juce_add_plugin(MugreBajo
   COMPANY_NAME "BoomBapLab" PLUGIN_MANUFACTURER_CODE Bbap PLUGIN_CODE Mgr2
-  FORMATS VST3 PRODUCT_NAME "Mugre Bajo" VST3_CATEGORIES Fx Distortion VERSION 0.3.0
+  FORMATS VST3 PRODUCT_NAME "Mugre Bajo" VST3_CATEGORIES Fx Distortion VERSION 0.4.0
   IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE)
 target_sources(MugreBajo PRIVATE Source/Bajo.cpp)
 target_compile_definitions(MugreBajo PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -33,7 +33,7 @@ juce_add_binary_data(MugreMelodyData HEADER_NAME MelodyData.h NAMESPACE MelodyDa
 set_target_properties(MugreMelodyData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_plugin(MugreMelodias
   COMPANY_NAME "BoomBapLab" PLUGIN_MANUFACTURER_CODE Bbap PLUGIN_CODE Mgr3
-  FORMATS VST3 PRODUCT_NAME "Mugre Melodias" VST3_CATEGORIES Instrument VERSION 0.4.0
+  FORMATS VST3 PRODUCT_NAME "Mugre Melodias" VST3_CATEGORIES Instrument VERSION 0.5.0
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE)
 target_sources(MugreMelodias PRIVATE Source/Melodias.cpp)
 target_compile_definitions(MugreMelodias PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)

@@ -137,7 +137,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         g.fillAll(cBody); drawLogo(g, logo); g.setColour(cPanel);
         for (auto r : {Rectangle<int>(24,220,242,316), Rectangle<int>(276,220,412,316), Rectangle<int>(698,220,240,316)}) g.fillRoundedRectangle(r.toFloat(), 6);
         g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 22, 130, 40, Justification::left); g.setColour(cAmber); g.drawText("SAMPLES", 172, 22, 160, 40, Justification::left);
-        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.5", 340, 36, 40, 20, Justification::left);
+        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.6", 340, 36, 40, 20, Justification::left);
         // pantalla: tonalidad del sample, afinacion y notas presentes
         g.setColour(cLcd); g.fillRoundedRectangle(40, 110, 320, 90, 5); g.setColour(cAmber);
         g.setFont(FontOptions(kr.ok ? 28.f : 18.f, Font::bold)); g.drawText(kr.ok ? keyName(kr.key[0]) : u8("Dale play al sample"), 52, 114, 176, 36, Justification::left);

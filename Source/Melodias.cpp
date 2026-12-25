@@ -199,7 +199,7 @@ struct Panel : Component { // 960 x 560
     }
     void paint(Graphics& g) override {
         g.fillAll(cBody); drawLogo(g, logo); g.setColour(cPanel); for (auto r : {Rectangle<int>(24,264,270,280), Rectangle<int>(304,264,346,280), Rectangle<int>(660,264,276,280)}) g.fillRoundedRectangle(r.toFloat(), 6);
-        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.4", 366, 34, 40, 20, Justification::left);
+        g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.5", 366, 34, 40, 20, Justification::left);
         g.setColour(cLcd); g.fillRoundedRectangle(40, 70, 660, 138, 5); const auto& n = p.shown; const float X = 50, W = 640, Y = 96, H = 104; const bool on[3] = {p.v(kAcOn) > .5f, p.v(kMeOn) > .5f, p.v(kBaOn) > .5f};
         g.setColour(cAmber); g.setFont(FontOptions(14.f, Font::bold)); g.drawText(p.title() + u8("  ·  ") + moods()[roundToInt(p.v(kClima))] + u8("  ·  ") + String(roundToInt(p.bpm.load())) + " BPM", 50, 73, 400, 20, Justification::left);
         g.setFont(FontOptions(12.f)); g.setColour(cAmber.withAlpha(.6f)); g.drawText("acordes", 520, 73, 60, 20, Justification::right); g.setColour(cCream); g.drawText(u8("melodía"), 584, 73, 54, 20, Justification::right); g.setColour(cAmber.withAlpha(.35f)); g.drawText("bajo", 640, 73, 50, 20, Justification::right);

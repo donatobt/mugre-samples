@@ -1,9 +1,9 @@
 #!/bin/bash
 # Falla si algun plugin se cuelga o se rompe al cerrar
-bad=0; exe=$(find build -name "Cierre.exe" | head -1)
+bad=0; exe=$(find build -name "Cierre.exe" | head -1); export MSYS2_ARG_CONV_EXCL="fin"
 for p in build/*_artefacts/Release/VST3/*.vst3; do
-  for n in 1 2 3; do
-    echo "== $p ($n)"; "$exe" "$p" & pid=$!; ok=0
+  for n in "" "" fin fin fin; do
+    echo "== $p ($n)"; "$exe" "$(cygpath -w "$PWD/$p")" $n & pid=$!; ok=0
     for s in $(seq 1 40); do sleep 1; kill -0 $pid 2>/dev/null || { ok=1; break; }; done
     if [ $ok = 0 ]; then
       echo "*** COLGADO"; bad=1; cdb="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"

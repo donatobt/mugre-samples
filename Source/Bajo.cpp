@@ -140,7 +140,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         g.fillAll(cBody); drawLogo(g, logo); g.setColour(cPanel);
         for (auto r : {Rectangle<int>(24,220,242,316), Rectangle<int>(276,220,412,316), Rectangle<int>(698,220,240,316)}) g.fillRoundedRectangle(r.toFloat(), 6);
         g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 22, 130, 40, Justification::left); g.setColour(cAmber); g.drawText("BAJO", 172, 22, 120, 40, Justification::left);
-        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("prueba 0.3", 280, 36, 90, 20, Justification::left);
+        g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("prueba 0.4", 280, 36, 90, 20, Justification::left);
         // pantalla: nota, afinacion y tonalidad probable
         g.setColour(cLcd); g.fillRoundedRectangle(40, 110, 320, 90, 5); const bool on = hold > 0; g.setColour(on ? cAmber : cAmber.withAlpha(.35f));
         g.setFont(FontOptions(44.f, Font::bold)); g.drawText(shown.ok ? String(kNotes[shown.midi % 12]) + String(shown.midi / 12 - 1) : String("--"), 52, 114, 116, 50, Justification::left);

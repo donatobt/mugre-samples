@@ -4,8 +4,10 @@
 #include <thread>
 using namespace juce;
 static void say(const char* s) { static const auto t0 = Time::getMillisecondCounter(); printf("%6u ms  %s\n", Time::getMillisecondCounter() - t0, s); fflush(stdout); }
-int main(int, char** v) {
+int main(int c, char** v) {
     bool ok = true;
+    // Modo "fin": como FL, la DLL sigue cargada hasta que termina el proceso
+    if (c > 2) { File b{String(v[1])}; auto* keep = new DynamicLibrary(); if (!keep->open(b.getChildFile("Contents/x86_64-win").getChildFile(b.getFileName()).getFullPathName())) { say("no pude retener la DLL"); return 1; } }
     {
         ScopedJuceInitialiser_GUI gui; { VST3PluginFormat f; OwnedArray<PluginDescription> d; f.findAllTypesForFile(d, String(v[1])); if (d.isEmpty()) { say("NO CARGA"); return 1; } say("cargado");
         std::unique_ptr<AudioPluginInstance> p[2]; std::unique_ptr<AudioProcessorEditor> e[2]; std::unique_ptr<DocumentWindow> w[2]; String err;
