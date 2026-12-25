@@ -16,7 +16,7 @@ int main(int, char** v) {
     while (p.audioState == 1) Thread::sleep(20); dynamic_cast<Timer*>(e.get())->timerCallback(); printf("audio %d %s %lld bytes\n", p.audioState.load(), p.jobFile.getFullPathName().toRawUTF8(), (long long)p.jobFile.getSize());
     auto im = e->createComponentSnapshot(e->getLocalBounds(), true, 2.f); File f(v[1]); f.deleteFile(); FileOutputStream o(f); PNGImageFormat().writeImageToStream(im, o);
     // seccion Tension con violin, entrando por la mitad del loop
-    p.loadPreset(8); p.st.getParameter("modo")->setValueNotifyingHost(1.f); p.st.getParameter("tipo")->setValueNotifyingHost(p.st.getParameter("tipo")->convertTo0to1(2.f)); p.rebuild(); h.q = 13; float lo = 9, hi = 0;
+    p.loadPreset(10); p.st.getParameter("modo")->setValueNotifyingHost(p.st.getParameter("modo")->convertTo0to1((float)String(v[3]).getIntValue())); p.setDirt(2); p.st.getParameter("tipo")->setValueNotifyingHost(p.st.getParameter("tipo")->convertTo0to1(5.f)); p.rebuild(); h.q = 13; float lo = 9, hi = 0;
     for (int k = 0; k < 900; ++k) { p.processBlock(b, m); h.q += 512 * 82.0 / 60 / 44100; if (k > 120) { float x = b.getRMSLevel(0, 0, 512); lo = jmin(lo, x); hi = jmax(hi, x); } if (k % 4 == 0) dynamic_cast<Timer*>(e.get())->timerCallback(); }
     printf("tension: %d notas, rms %.3f a %.3f\n", (int)p.shown.notes.size(), lo, hi); p.writeMidi(); { auto im2 = e->createComponentSnapshot(e->getLocalBounds(), true, 2.f); File f2(v[2]); f2.deleteFile(); FileOutputStream o2(f2); PNGImageFormat().writeImageToStream(im2, o2); }
 }

@@ -11,7 +11,7 @@ struct Note { double start, len; int pitch, vel, layer; float cents = 0; bool he
 struct Settings {
     int root = 2, mood = 0, bars = 8;
     int every = 4; // compases entre acordes; 0 = sin parar (el generador de la 0.2, para no cambiar proyectos viejos)
-    int mode = 0, type = 0;  // modo 1 = Tension; tipo 0 sorpresa, 1 una nota, 2 dos notas, 3 acorde, 4 pulso
+    int mode = 0, type = 0;  // modo 1 = Tension, 2 = Grimy; tipo 0 sorpresa, 1 una nota, 2 dos notas, 3 acorde, 4 pulso, 5 nota fija y golpe
     bool sustains = false;   // el instrumento puede sostener (cuerdas, organo) o se apaga solo (piano)
     float dissonance = 0.5f, motion = 0.4f;
     uint32_t chordSeed = 1, melodySeed = 1;
@@ -58,6 +58,7 @@ public:
     static Pattern make(const Settings& s) {
         Pattern p; p.beats = s.bars * 4;
         if (s.mode == 1) tension(p, s);
+        else if (s.mode == 2) grimy(p, s);
         else if (s.every == 0) { chords(p, s); melody(p, s); bass(p, s); }
         else { marks(p, s); phrase(p, s); lowNotes(p, s); }
         for (auto& n : p.notes) n.len = std::max(0.1, std::min(n.len, p.beats - n.start));
@@ -67,9 +68,36 @@ public:
 private:
     static double chordLen(const Pattern& p) { return p.beats / (double)p.chords.size(); }
 
+    // --- Grimy: gestos de dos o tres notas y silencio. La ultima nota queda resonando
+    static void grimy(Pattern& p, const Settings& s) {
+        Rng r(s.chordSeed ^ 0x6121u), m(s.melodySeed ^ 0x33b5u); const float ds = s.dissonance; const int root = s.root % 12, base = 52 + ((root - 4) % 12 + 12) % 12;
+        static const std::vector<std::vector<int>> soft{{0,3,7,8}, {0,2,3,7}, {0,3,5,7}, {0,3,7,10}}, hard{{0,1,5,7}, {0,3,6,11}, {0,1,6,8}, {0,1,3,6}, {0,3,4,11}, {0,6,7,8}};
+        const auto pal = r.p(0.2 + 0.8 * ds) ? hard[(size_t)r.i((int)hard.size())] : soft[(size_t)r.i((int)soft.size())]; const int N = (int)pal.size(); p.chords = {{0, q::m}};
+        auto pitch = [&](int d) { const int o = (int)floor((double)d / N); return base + pal[(size_t)(d - o * N)] + 12 * o; };
+        const double W = std::min(16.0, p.beats), k = W / 16; // la frase dura cuatro compases
+        static const double second[4] = {5.5, 6, 8, 9}, third[3] = {11, 12, 13}, gaps[4] = {0.5, 0.75, 0.5, 1};
+        std::vector<double> at{0, second[m.i(4)] * k}; if (m.p(s.motion * 0.9)) at.push_back(third[m.i(3)] * k);
+        struct G { double t, len; int n, vel, layer; }; std::vector<G> f; const bool lowFifth = r.p(0.4); int d = 2 + m.i(3);
+        for (size_t g = 0; g < at.size(); ++g) {
+            const double end = g + 1 < at.size() ? at[g + 1] : W, gap = gaps[m.i(4)]; const int cnt = std::min(2 + (m.p(0.25 + 0.5 * s.motion) ? 1 : 0) + (s.motion > 0.7f && m.p(0.5) ? 1 : 0), (int)((end - at[g]) / gap)); double t = at[g];
+            for (int i = 0; i < std::max(1, cnt); ++i) {
+                const bool ring = i + 1 >= cnt; const double len = ring ? std::min(end - t, 6.5) * 0.97 : gap * 1.6; const int n = pitch(d); f.push_back({t, len, n, (i == 0 ? 94 : 82) + m.i(8) - 4, 1});
+                if (m.p(ring ? 0.25 + 0.5 * ds : 0.15 + 0.2 * ds)) { int o = pitch(d - 1); if (m.p(ds * 0.8)) o = n - (m.p(0.6) ? 1 : 6); f.push_back({t + 0.012, len, o, 74, 1}); } // la nota que roza
+                t += gap; d += m.p(0.72) ? -1 : 1 + m.i(2);
+            }
+            f.push_back({at[g], std::min(end - at[g], 5.0) * 0.97, 36 + (g == 1 && r.p(0.45) ? (root + pal[1]) % 12 : root), 84, 0}); if (lowFifth && g == 0) f.push_back({at[g] + 0.015, 4.5, 43 + root, 66, 0});
+            d = std::clamp(d + 1 + m.i(3), 1, N + 2);
+        }
+        const int turn = m.i(3); // en la ultima vuelta cambia solo la nota final, o no cambia nada
+        for (double b = 0; b < p.beats - 0.01; b += W) {
+            const bool last = b > 0 && b + W >= p.beats - 0.01; double lt = -1; for (auto& x : f) if (x.layer == 1 && x.t < W) lt = std::max(lt, std::floor(x.t * 16) / 16);
+            for (auto& x : f) p.notes.push_back({b + x.t + (x.t > 0.1 ? r.u() * 0.03 : 0), x.len, x.n + (last && turn && x.layer == 1 && x.t >= lt ? (turn == 1 ? 1 : -1) : 0), x.vel, x.layer});
+        }
+        for (double b = 0; b < p.beats; b += 8) p.notes.push_back({b, std::min(6.0, p.beats - b), 28 + ((root - 4) % 12 + 12) % 12, 98, 2});
+    }
     // --- Tension: casi nada. Una nota, un choque o un acorde estirado durante todo el loop
     static void tension(Pattern& p, const Settings& s) {
-        Rng r(s.chordSeed ^ 0x7e57u); const double B = p.beats; const int type = s.type ? s.type : 1 + r.i(4), root = s.root % 12; const float ds = s.dissonance;
+        Rng r(s.chordSeed ^ 0x7e57u); const double B = p.beats; const int type = s.type ? s.type : 1 + r.i(5), root = s.root % 12; const float ds = s.dissonance;
         p.chords = {{0, q::m}};
         const int reg = 48 + 12 * (r.p(0.3) ? 0 : r.p(0.6) ? 1 : 2); // grave, medio o agudo
         auto hold = [&](double t, double len, int n, int vel, float cents) { // sostenida, o golpes cada dos compases si el instrumento se apaga
@@ -89,6 +117,13 @@ private:
             std::vector<int> pc{(root + ch.iv[1]) % 12, (root + ch.iv[2]) % 12}; if (r.p(0.15 + 0.8 * ds)) { const int t = (root + T[r.i(4)]) % 12; if (t != pc[0] && t != pc[1]) pc.push_back(t); }
             const auto v = voice(pc, {}, ds); hold(0, B, 36 + root, 88, 0); hold(0, B, 43 + root, 70, 0);
             for (size_t i = 0; i < v.size(); ++i) { const bool mv = slide && i + 1 == v.size(); hold(0, mv ? cut : B, v[i], 80, (float)(r.u() * 8 - 4)); if (mv) hold(cut, B - cut, v[i] + step, 80, 0); }
+        } else if (type == 5) { // una nota que no para nunca y, cada dos compases, un golpe grave que se apaga
+            const int n = 60 + root - (root > 7 ? 12 : 0) + (r.p(ds * 0.4) ? harsh[r.i(4)] : r.p(0.6) ? 0 : 7); hold(0, B, n, 84, 0); if (r.p(0.6)) hold(0, B, n + 12 > 84 ? n - 12 : n + 12, 66, 5);
+            static const int T[4] = {1, 6, 11, 8}; const int t = T[r.i(4)]; const bool cl = r.p(0.25 + 0.7 * ds), third = r.p(0.6); const int lo = 36 + root;
+            for (double b = 0; b < B - 0.5; b += 8) {
+                const int mv = slide && b + 8 >= B ? step : 0; const double len = std::min(6.0, B - b);
+                p.notes.push_back({b, len, lo + mv, 96, 1}); p.notes.push_back({b + 0.02, len, lo + 7 + mv, 82, 1}); if (third) p.notes.push_back({b + 0.03, len, lo + 15 + mv, 78, 1}); if (cl) p.notes.push_back({b + 0.04, len, lo + 12 + t + mv, 74, 1});
+            }
         } else { // pulso: el mismo golpe, siempre igual
             static const std::vector<std::vector<double>> R[2] = {{{0}, {0, 2.5}, {0, 3}}, {{0, 1.5, 3}, {0, 2}, {0, 1, 2, 3}}}; const auto& rh = R[s.motion > 0.5f][(size_t)r.i(3)]; const bool dy = r.p(0.3 + 0.6 * ds); const int g = r.p(ds) ? (r.p(0.5) ? 6 : 11) : 12;
             for (int b = 0; b < s.bars; ++b) for (size_t i = 0; i < rh.size(); ++i) { const double len = (i + 1 < rh.size() ? rh[i + 1] : 4.0) - rh[i]; const int n = top + (slide && b == s.bars - 1 ? step : 0), vl = (i ? 74 : 90) + r.i(8) - 4; const double t = b * 4 + rh[i] + (i ? r.u() * 0.03 : 0); p.notes.push_back({t, len * 0.96, n, vl, 0}); if (dy) p.notes.push_back({t + 0.01, len * 0.96, n - g, vl - 14, 0}); }

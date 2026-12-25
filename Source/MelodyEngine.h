@@ -13,7 +13,7 @@ struct Bank { std::array<std::vector<float>, kInstr> d; std::atomic<bool> ready{
 
 struct Sound {
     int chordInstr = 0, melodyInstr = 1; bool chords = true, melody = true, bass = true;
-    int slow = 5; float vinyl = 0.2f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 0, melodyVol = 0.85f, chordVol = 0.4f, volumeDb = 0; bool sp = true, tension = false;
+    int slow = 5; float vinyl = 0.2f, space = 0.25f, body = 0.5f, dark = 7000, mugre = 0, melodyVol = 0.85f, chordVol = 0.4f, volumeDb = 0; bool sp = true, tension = false, grimy = false;
 };
 
 class Engine {
@@ -101,6 +101,12 @@ public:
             sum += fabs(L[i]);
         }
         float* io[2] = {L, R}; fx.process(io, 2, n);
+        if (p.grimy) for (int i = 0; i < n; ++i) { // polvo de vinilo por encima del filtro; sigue a la musica y calla con ella
+            gAct = std::max(std::min(1.0, 0.5 * (fabs(L[i]) + fabs(R[i])) * 5), gAct * exp(-1 / (0.5 * fs)));
+            if (dustRng.u() < 14.0 * p.vinyl / fs) gPop = (dustRng.u() - 0.5) * (0.15 + 0.85 * dustRng.u() * dustRng.u());
+            gPop *= exp(-1 / (0.00018 * fs)); const double w = dustRng.u() - 0.5; gLp += 0.55 * (w - gLp); gHp += 0.16 * (gLp - gHp);
+            const double d = gAct * p.vinyl * (0.095 * (gLp - gHp) + 0.55 * gPop) * pow(10, p.volumeDb / 20); L[i] += (float)d; R[i] += (float)d;
+        }
         for (int i = 0; i < n; ++i) for (float* x : io) { const double a = fabs(x[i]); if (a > 0.8) x[i] = (float)std::copysign(0.8 + 0.19 * tanh((a - 0.8) / 0.19), x[i]); }
     }
 private:
@@ -112,6 +118,6 @@ private:
         f.outputDb = p.volumeDb - (p.sp ? 1.f : 2.5f); fx.set(f);
     }
     const Bank& bank; Sound p; sp::Engine fx; std::array<Voice, 48> voices; double fs = 44100, lastPpq = -1;
-    std::vector<float> wow[2], line[4]; size_t ix[4] = {}; double lp[4] = {}; int wi = 0; double ph1 = 0, ph2 = 0, bodyLp[2] = {}, hp[2] = {}, air[2] = {}, pop = 0, hiss = 0, act = 0; Rng rng{7};
+    std::vector<float> wow[2], line[4]; size_t ix[4] = {}; double lp[4] = {}; int wi = 0; double ph1 = 0, ph2 = 0, bodyLp[2] = {}, hp[2] = {}, air[2] = {}, pop = 0, hiss = 0, act = 0, gAct = 0, gPop = 0, gLp = 0, gHp = 0; Rng rng{7}, dustRng{91};
 };
 } // namespace mel
