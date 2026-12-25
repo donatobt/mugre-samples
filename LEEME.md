@@ -18,3 +18,6 @@ En FL: botón derecho en la flecha de envío del kick al canal del bajo > Sidech
 
 ## Mugre Melodias 0.8
 Instrumento que genera acordes y melodías disonantes. Sonidos de Fluid R3 (licencia MIT, ver Assets/LICENCIA-instrumentos.txt).
+
+## Mugre Buscador 0.1
+Busca en tus carpetas los loops que pegan con una capela, y los afina y pone a tempo. Usa Signalsmith Stretch y Linear (licencia MIT, en ThirdParty).

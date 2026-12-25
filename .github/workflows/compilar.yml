@@ -10,12 +10,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -B build -A x64 -DBUILD_CIERRE=ON
-      - run: cmake --build build --config Release --target MugreSamples_VST3 MugreBajo_VST3 MugreMelodias_VST3 Cierre --parallel
+      - run: cmake --build build --config Release --target MugreSamples_VST3 MugreBajo_VST3 MugreMelodias_VST3 MugreBuscador_VST3 Cierre --parallel
       - name: Probar que FL pueda cerrar
         shell: bash
         run: bash test/cierre.sh
       - shell: bash
-        run: mkdir dist && cp -R build/*_artefacts/Release/VST3/*.vst3 dist/ && cp "Manual Mugre.pdf" dist/ && cp Assets/LICENCIA-instrumentos.txt dist/
+        run: mkdir dist && cp -R build/*_artefacts/Release/VST3/*.vst3 dist/ && cp "Manual Mugre.pdf" dist/ && cp Assets/LICENCIA-instrumentos.txt dist/ && cp ThirdParty/signalsmith-stretch/LICENSE.txt dist/LICENCIA-stretch.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Mugre-Windows
