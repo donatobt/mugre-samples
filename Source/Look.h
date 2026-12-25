@@ -6,8 +6,9 @@ static const char* const kNotes[] = {"Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol"
 static String keyName(int k) { return String(kNotes[k % 12]) + (k < 12 ? " mayor" : " menor"); }
 static String sureness(float c) { return c > .55f ? "seguro" : c > .22f ? "probable" : "dudoso"; }
 
-static void drawLogo(Graphics& g) {
-    static const Image im = ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+// La imagen es de cada ventana. Nunca estatica: en Windows se liberaria al descargar la DLL y colgaria a FL al cerrar.
+static Image loadLogo() { return ImageFileFormat::loadFrom(BinaryData::logo_png, (size_t)BinaryData::logo_pngSize); }
+static void drawLogo(Graphics& g, const Image& im) {
     g.setImageResamplingQuality(Graphics::highResamplingQuality); g.drawImage(im, {840.f, 6.f, 88.f, 82.f}, RectanglePlacement::centred);
 }
 

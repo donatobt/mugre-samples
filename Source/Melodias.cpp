@@ -198,7 +198,7 @@ struct Panel : Component { // 960 x 560
         lev = jmax(p.peak.exchange(0), lev * .8f); repaint(40, 70, 660, 138); repaint(716, 228, 214, 12);
     }
     void paint(Graphics& g) override {
-        g.fillAll(cBody); drawLogo(g); g.setColour(cPanel); for (auto r : {Rectangle<int>(24,264,270,280), Rectangle<int>(304,264,346,280), Rectangle<int>(660,264,276,280)}) g.fillRoundedRectangle(r.toFloat(), 6);
+        g.fillAll(cBody); drawLogo(g, logo); g.setColour(cPanel); for (auto r : {Rectangle<int>(24,264,270,280), Rectangle<int>(304,264,346,280), Rectangle<int>(660,264,276,280)}) g.fillRoundedRectangle(r.toFloat(), 6);
         g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 20, 130, 40, Justification::left); g.setColour(cAmber); g.drawText(u8("MELODÍAS"), 172, 20, 190, 40, Justification::left); g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.4", 366, 34, 40, 20, Justification::left);
         g.setColour(cLcd); g.fillRoundedRectangle(40, 70, 660, 138, 5); const auto& n = p.shown; const float X = 50, W = 640, Y = 96, H = 104; const bool on[3] = {p.v(kAcOn) > .5f, p.v(kMeOn) > .5f, p.v(kBaOn) > .5f};
         g.setColour(cAmber); g.setFont(FontOptions(14.f, Font::bold)); g.drawText(p.title() + u8("  ·  ") + moods()[roundToInt(p.v(kClima))] + u8("  ·  ") + String(roundToInt(p.bpm.load())) + " BPM", 50, 73, 400, 20, Justification::left);
@@ -208,6 +208,7 @@ struct Panel : Component { // 960 x 560
         if (const float c = p.cursor; c >= 0) { g.setColour(Colours::white.withAlpha(.8f)); g.fillRect(X + c / (float)n.beats * W, Y, 1.5f, H); }
         for (int i = 0; i < 20; ++i) { g.setColour(lev > Decibels::decibelsToGain(-57.f + 3 * i) ? (i > 17 ? Colour(0xffff5a4a) : cAmber) : cDark); g.fillRect(716 + i * 10.4f, 230.f, 8.f, 9.f); }
     }
+    const Image logo = loadLogo();
     Proc& p; OwnedArray<TextButton> btn; OwnedArray<Slider> sl; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; OwnedArray<ComboBox> cb; ComboBox pre; Tile midi, wav; TextButton* play = nullptr; TextButton* dirtB[3] {}; float lev = 0;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa; OwnedArray<AudioProcessorValueTreeState::ButtonAttachment> ba; OwnedArray<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
 };

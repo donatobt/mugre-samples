@@ -134,7 +134,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         kr = p.key.analyse(); lev = jmax(p.peak.exchange(0), lev * .8f); repaint(40, 110, 320, 90); repaint(714, 200, 214, 12);
     }
     void paint(Graphics& g) override {
-        g.fillAll(cBody); drawLogo(g); g.setColour(cPanel);
+        g.fillAll(cBody); drawLogo(g, logo); g.setColour(cPanel);
         for (auto r : {Rectangle<int>(24,220,242,316), Rectangle<int>(276,220,412,316), Rectangle<int>(698,220,240,316)}) g.fillRoundedRectangle(r.toFloat(), 6);
         g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 22, 130, 40, Justification::left); g.setColour(cAmber); g.drawText("SAMPLES", 172, 22, 160, 40, Justification::left);
         g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("0.5", 340, 36, 40, 20, Justification::left);
@@ -155,6 +155,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawFittedText(u8("Devuelve agudos limpios.\nIdeal para que el hi-hat brille."), 714, 446, 208, 44, Justification::centred, 2);
         for (int i = 0; i < 20; ++i) { g.setColour(lev > Decibels::decibelsToGain(-57.f + 3 * i) ? (i > 17 ? Colour(0xffff5a4a) : cAmber) : cDark); g.fillRect(714 + i * 10.7f, 200.f, 8.f, 10.f); }
     }
+    const Image logo = loadLogo();
     Proc& p; OwnedArray<Slider> sl; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; ToggleButton clr; ComboBox canal, pre; std::map<String, ToggleButton*> by;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa; OwnedArray<AudioProcessorValueTreeState::ButtonAttachment> ba; std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment> ca;
     Array<Slider*> spK, fK, aK; sp::KeyResult kr; float lev = 0; bool hint = false;

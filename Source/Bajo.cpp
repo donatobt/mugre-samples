@@ -137,7 +137,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         repaint(40, 110, 320, 90); repaint(714, 400, 214, 90); repaint(714, 200, 214, 12); 
     }
     void paint(Graphics& g) override {
-        g.fillAll(cBody); drawLogo(g); g.setColour(cPanel);
+        g.fillAll(cBody); drawLogo(g, logo); g.setColour(cPanel);
         for (auto r : {Rectangle<int>(24,220,242,316), Rectangle<int>(276,220,412,316), Rectangle<int>(698,220,240,316)}) g.fillRoundedRectangle(r.toFloat(), 6);
         g.setColour(cCream); g.setFont(FontOptions(34.f, Font::bold)); g.drawText("MUGRE", 38, 22, 130, 40, Justification::left); g.setColour(cAmber); g.drawText("BAJO", 172, 22, 120, 40, Justification::left);
         g.setColour(cDim); g.setFont(FontOptions(13.f)); g.drawText("prueba 0.3", 280, 36, 90, 20, Justification::left);
@@ -155,6 +155,7 @@ struct Panel : Component { // 960 x 560, la ventana lo escala
         g.setColour(klev > .003f ? cAmber : cDim); g.setFont(FontOptions(13.f)); g.drawText(klev > .003f ? "Kick recibido" : "Sin kick en el sidechain", 714, 496, 208, 20, Justification::centred);
         for (int i = 0; i < 20; ++i) { g.setColour(lev > Decibels::decibelsToGain(-57.f + 3 * i) ? (i > 17 ? Colour(0xffff5a4a) : cAmber) : cDark); g.fillRect(714 + i * 10.7f, 200.f, 8.f, 10.f); }
     }
+    const Image logo = loadLogo();
     Proc& p; OwnedArray<Slider> sl; OwnedArray<Label> labels; OwnedArray<ToggleButton> togs; ToggleButton mon, clr; ComboBox pre; std::map<int, ToggleButton*> by;
     OwnedArray<AudioProcessorValueTreeState::SliderAttachment> sa; OwnedArray<AudioProcessorValueTreeState::ButtonAttachment> ba;
     Array<Slider*> spK, fK, sK, kK; sp::KeyResult kr; sp::NoteDetector::Result shown; int hold = 0; float lev = 0, klev = 0, red[7] {};

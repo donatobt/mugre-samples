@@ -39,7 +39,7 @@ public:
 private:
     static constexpr int N = 32768, F = 8192, R = 10, B = 12 * R; // R: divisiones por semitono
     void frame(int end) {
-        static thread_local std::vector<std::complex<double>> z; z.resize(F);
+        z.resize(F); m.resize(F / 2);
         double e = 0;
         for (int i = 0; i < F; ++i) {
             const double x = buf[(end - F + i) & (N - 1)].load(std::memory_order_relaxed), t = 2 * kPi * i / F; e += x * x;
@@ -48,7 +48,7 @@ private:
         if (e / F < 1e-7) { if (++silent > 40) clear(); return; } // ~8 s de silencio: empieza de cero
         silent = 0; fft(z);
         const int lo = (int)(55 * F / rate), hi = std::min(F / 2 - 30, (int)(2000 * F / rate));
-        static thread_local std::vector<double> m; m.resize(F / 2); double mx = 0;
+        double mx = 0;
         for (int i = 0; i < F / 2; ++i) { m[(size_t)i] = std::abs(z[(size_t)i]); if (i >= lo && i <= hi) mx = std::max(mx, m[(size_t)i]); }
         double tot = 0, h[B] = {}, b[B] = {};
         for (int i = std::max(lo, 4); i <= hi; ++i) {
@@ -115,6 +115,7 @@ private:
         }
     }
     std::atomic<float> buf[N] {}; std::atomic<int> w {0};
+    std::vector<std::complex<double>> z; std::vector<double> m; // memoria de trabajo del analisis
     Biquad lp[2]; double rate = 11025, hist[B] = {}, bass[B] = {}; int dec = 4, cnt = 0, readAt = 0, frames = 0, silent = 0;
 };
 } // namespace sp

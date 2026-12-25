@@ -1,7 +1,7 @@
 name: Prueba de cierre
 on:
   push:
-    branches: [prueba-cierre]
+    branches: [arreglo-cierre]
 jobs:
   cierre:
     runs-on: windows-latest
