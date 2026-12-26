@@ -28,6 +28,9 @@ public:
     }
     void clear() { for (auto& h : hist) h = 0; for (auto& h : bass) h = 0; frames = 0; silent = 0; }
 
+    double keep = 0.994; // memoria: 1 = todo el audio pesa igual
+    static void transform(std::vector<std::complex<double>>& a) { fft(a); }
+
     // Llamar varias veces por segundo; analiza solo cuando hay audio nuevo
     KeyResult analyse() {
         const int end = w.load(std::memory_order_acquire);
@@ -66,7 +69,7 @@ private:
             tot += wgt;
         }
         if (tot <= 0) return;
-        for (int i = 0; i < B; ++i) { hist[i] = hist[i] * 0.994 + h[i] / tot; bass[i] = bass[i] * 0.994 + b[i] / tot; }
+        for (int i = 0; i < B; ++i) { hist[i] = hist[i] * keep + h[i] / tot; bass[i] = bass[i] * keep + b[i] / tot; }
         ++frames;
     }
     static void put(double* h, double p, double v) {

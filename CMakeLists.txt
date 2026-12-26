@@ -40,17 +40,30 @@ target_compile_definitions(MugreMelodias PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL
 target_link_libraries(MugreMelodias PRIVATE MugreAssets MugreMelodyData juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 juce_add_plugin(MugreBuscador
   COMPANY_NAME "BoomBapLab" PLUGIN_MANUFACTURER_CODE Bbap PLUGIN_CODE Mgr4
-  FORMATS VST3 PRODUCT_NAME "Mugre Buscador" VST3_CATEGORIES Instrument VERSION 0.1.0
+  FORMATS VST3 PRODUCT_NAME "Mugre Buscador" VST3_CATEGORIES Instrument VERSION 0.1.1
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE)
 target_sources(MugreBuscador PRIVATE Source/Buscador.cpp)
 target_include_directories(MugreBuscador PRIVATE ThirdParty)
 target_compile_definitions(MugreBuscador PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_MP3AUDIOFORMAT=1)
 target_link_libraries(MugreBuscador PRIVATE MugreAssets juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+juce_add_plugin(MugreTempo
+  COMPANY_NAME "BoomBapLab" PLUGIN_MANUFACTURER_CODE Bbap PLUGIN_CODE Mgr5
+  FORMATS VST3 PRODUCT_NAME "Mugre Tempo" VST3_CATEGORIES Instrument VERSION 0.1.0
+  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE)
+target_sources(MugreTempo PRIVATE Source/Tempo.cpp)
+target_include_directories(MugreTempo PRIVATE ThirdParty)
+target_compile_definitions(MugreTempo PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_USE_MP3AUDIOFORMAT=1)
+target_link_libraries(MugreTempo PRIVATE MugreAssets juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 if(BUILD_CHECK)
   juce_add_console_app(Shot)
   target_sources(Shot PRIVATE test/shot.cpp)
   target_compile_definitions(Shot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(Shot PRIVATE MugreAssets juce::juce_audio_utils juce::juce_recommended_config_flags)
+  juce_add_console_app(ShotTempo)
+  target_sources(ShotTempo PRIVATE test/shot_tempo.cpp)
+  target_include_directories(ShotTempo PRIVATE ThirdParty)
+  target_compile_definitions(ShotTempo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+  target_link_libraries(ShotTempo PRIVATE MugreAssets juce::juce_audio_utils juce::juce_recommended_config_flags)
   juce_add_console_app(ShotBusca)
   target_sources(ShotBusca PRIVATE test/shot_busca.cpp)
   target_include_directories(ShotBusca PRIVATE ThirdParty)

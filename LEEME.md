@@ -21,3 +21,6 @@ Instrumento que genera acordes y melodías disonantes. Sonidos de Fluid R3 (lice
 
 ## Mugre Buscador 0.1
 Busca en tus carpetas los loops que pegan con una capela, y los afina y pone a tempo. Usa Signalsmith Stretch y Linear (licencia MIT, en ThirdParty).
+
+## Mugre Tempo 0.1
+Mide el tempo exacto (con decimales) y la nota de samples tocados en vivo, muestra cómo se mueve el pulso, recorta por compases y, si querés, lo endereza a un tempo fijo.

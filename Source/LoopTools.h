@@ -59,4 +59,14 @@ inline std::vector<std::vector<float>> render(const std::vector<std::vector<floa
     for (int c = 0; c < C; ++c) { r[(size_t)c].resize((size_t)outLen); for (long i = 0; i < outLen; ++i) r[(size_t)c][(size_t)i] = o[(size_t)c][(size_t)std::min(M - 1, at + i)]; }
     return r;
 }
+
+// Lleva musica tocada en vivo a un tempo fijo: cada pulso termina durando lo mismo. beats en segundos.
+inline std::vector<std::vector<float>> straighten(const std::vector<std::vector<float>>& in, double fs, std::vector<double> b, double outPerBeat, const std::atomic<bool>* quit = nullptr) {
+    const int C = (int)in.size(); const long n = (long)in[0].size(); if (b.size() < 2) return in; auto s = b; for (size_t i = 1; i + 1 < b.size(); ++i) s[i] = .25 * b[i - 1] + .5 * b[i] + .25 * b[i + 1]; b = s; // no perseguir cada microtiempo del musico
+    const double first = b[1] - b[0], last = b[b.size() - 1] - b[b.size() - 2]; const size_t N = b.size() - 1;
+    auto pos = [&](double out) { const double q = out / outPerBeat; if (q <= 0) return (b[0] + q * first) * fs; if (q >= (double)N) return (b[N] + (q - (double)N) * last) * fs; const size_t i = (size_t)q; return (b[i] + (q - (double)i) * (b[i + 1] - b[i])) * fs; };
+    signalsmith::stretch::SignalsmithStretch<float> st; st.presetDefault(C, (float)fs); const double iL = st.inputLatency(), oL = st.outputLatency(); const long total = lround(N * outPerBeat), pre = (long)(.6 * fs), hop = 256; std::vector<std::vector<float>> r((size_t)C, std::vector<float>((size_t)total, 0.f)), ib((size_t)C), ob((size_t)C, std::vector<float>((size_t)hop)); long fed = lround(pos(-pre + oL) + iL);
+    for (long t = -pre; t < total; t += hop) { if (quit && *quit) return r; const long to = std::max(fed, lround(pos(t + hop + oL) + iL)), k = to - fed; for (int c = 0; c < C; ++c) { auto& v = ib[(size_t)c]; v.resize((size_t)std::max(1L, k)); for (long i = 0; i < k; ++i) { const long p = fed + i; v[(size_t)i] = p >= 0 && p < n ? in[(size_t)c][(size_t)p] : 0.f; } } st.process(ib, (int)k, ob, (int)hop); fed = to; for (int c = 0; c < C; ++c) for (long i = 0; i < hop; ++i) if (t + i >= 0 && t + i < total) r[(size_t)c][(size_t)(t + i)] = ob[(size_t)c][(size_t)i]; }
+    return r;
+}
 } // namespace loop
